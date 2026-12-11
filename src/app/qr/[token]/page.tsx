@@ -1,11 +1,13 @@
-import { createServerSupabase } from "@/lib/supabase/server";
+import { connection } from "next/server";
 import { ShieldCheck } from "lucide-react";
 import { FilePreview } from "@/components/file-preview";
 import Image from "next/image";
+import { createPublicSupabase } from "@/lib/supabase/public";
 
 export const instant = false;
 
 export default async function PublicQRPage({ params }: { params: Promise<{ token: string }> }) {
+  await connection();
   const { token } = await params;
   if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
     return (
@@ -17,8 +19,11 @@ export default async function PublicQRPage({ params }: { params: Promise<{ token
       </main>
     );
   }
-  const supabase = await createServerSupabase();
+  const supabase = createPublicSupabase();
   const { data: client, error } = await supabase.rpc("get_public_client", { p_token: token });
+  if (error) {
+    console.error("Public QR lookup failed:", error.message);
+  }
   if (error || !client) {
     return (
       <main className="grid min-h-screen place-items-center bg-[#edf3ef] p-6">

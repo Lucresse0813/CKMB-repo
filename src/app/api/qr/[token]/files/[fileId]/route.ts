@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { NextRequest, NextResponse } from "next/server";
-import { createServerSupabase } from "@/lib/supabase/server";
+import { createPublicSupabase } from "@/lib/supabase/public";
 
 type PublicDocument = {
   id: string;
@@ -22,13 +22,20 @@ export async function GET(
   { params }: { params: Promise<{ token: string; fileId: string }> },
 ) {
   const { token, fileId } = await params;
-  const publicSupabase = await createServerSupabase();
+  if (!process.env.NEXT_PUBLIC_SUPABASE_URL || !process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY) {
+    return NextResponse.json({ error: "File service is not configured." }, { status: 503 });
+  }
+  const publicSupabase = createPublicSupabase();
   const { data: client, error: clientError } = await publicSupabase.rpc(
     "get_public_client",
     { p_token: token },
   );
 
-  if (clientError || !client) {
+  if (clientError) {
+    console.error("Public QR file lookup failed:", clientError.message);
+    return NextResponse.json({ error: "File lookup failed." }, { status: 502 });
+  }
+  if (!client) {
     return NextResponse.json({ error: "File unavailable." }, { status: 404 });
   }
 
