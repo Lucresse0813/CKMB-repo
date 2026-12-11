@@ -13,6 +13,8 @@ type InitialClient = {
   gender?: string;
   address?: string;
   profile_url?: string;
+  forest_product_type?: string | null;
+  total_board_feet?: number | string | null;
   share_contact?: boolean;
   share_gender?: boolean;
   share_address?: boolean;
@@ -40,17 +42,26 @@ export function ClientForm({ initial }: { initial?: InitialClient }) {
       setError("");
       const form = new FormData(event.currentTarget);
       const supabase = createBrowserSupabase();
-        try {
-          const { data: { session }, error: sessionError } = await supabase.auth.getSession();
-          if (sessionError) throw sessionError;
-          const user = session?.user;
-          if (!user) throw new Error("Your session expired. Please sign in again.");
+      try {
+        const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+        if (sessionError) throw sessionError;
+        const user = session?.user;
+        if (!user) throw new Error("Your session expired. Please sign in again.");
+        const forestProductType = String(form.get("forestProductType") || "").trim();
+        const totalBoardFeetText = String(form.get("totalBoardFeet") || "").trim();
+        const totalBoardFeet = Number(totalBoardFeetText);
+        if (!forestProductType) throw new Error("Type of forest product is required.");
+        if (!totalBoardFeetText || !Number.isFinite(totalBoardFeet) || totalBoardFeet < 0 || totalBoardFeet > 999999999999.99) {
+          throw new Error("Enter a valid total board feet value of zero or greater.");
+        }
         const payload = {
           owner_id: user.id,
           full_name: String(form.get("fullName")).trim(),
           contact_number: String(form.get("contactNumber")).trim(),
           gender: String(form.get("gender")),
           address: String(form.get("address")).trim(),
+          forest_product_type: forestProductType,
+          total_board_feet: totalBoardFeet,
           share_contact: form.get("shareContact") === "on",
           share_gender: form.get("shareGender") === "on",
           share_address: form.get("shareAddress") === "on",
@@ -124,6 +135,18 @@ export function ClientForm({ initial }: { initial?: InitialClient }) {
           <label className="text-sm font-semibold">Gender *<select name="gender" defaultValue={initial?.gender || ""} required className="mt-2 h-12 w-full rounded-xl border border-slate-200 px-3 outline-none focus:border-[#26744d]"><option value="" disabled>Select gender</option><option>Male</option><option>Female</option></select></label>
           <label className="text-sm font-semibold md:col-span-2">Complete Address *<textarea name="address" defaultValue={initial?.address} required rows={3} className="mt-2 w-full rounded-xl border border-slate-200 px-3 py-3 outline-none focus:border-[#26744d]" /></label>
         </div>
+      </section>
+      <section className="rounded-2xl border border-slate-200/70 bg-white p-5 lg:p-7">
+        <h2 className="mb-5 text-lg font-bold">Forest Product Information</h2>
+        <div className="grid gap-5 md:grid-cols-2">
+          <label className="text-sm font-semibold">Type of Forest Product *
+            <input name="forestProductType" defaultValue={initial?.forest_product_type || ""} required maxLength={120} className="mt-2 h-12 w-full rounded-xl border border-slate-200 px-3 outline-none focus:border-[#26744d]" placeholder="e.g. Lumber" />
+          </label>
+          <label className="text-sm font-semibold">Total Board Feet *
+            <input name="totalBoardFeet" type="number" min="0" max="999999999999.99" step="0.01" defaultValue={initial?.total_board_feet ?? ""} required className="mt-2 h-12 w-full rounded-xl border border-slate-200 px-3 outline-none focus:border-[#26744d]" placeholder="e.g. 250" />
+          </label>
+        </div>
+        <p className="mt-4 text-xs text-slate-500">The approving account is recorded automatically when the client is first registered.</p>
       </section>
       <section className="rounded-2xl border border-slate-200/70 bg-white p-5 lg:p-7">
         <h2 className="mb-5 text-lg font-bold">Client Photo</h2>

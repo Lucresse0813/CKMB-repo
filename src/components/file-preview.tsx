@@ -1,4 +1,7 @@
-import { Download, ExternalLink, FileText } from "lucide-react";
+"use client";
+
+import { useState } from "react";
+import { Download, ExternalLink, FileText, Minus, Plus, RotateCcw } from "lucide-react";
 import Image from "next/image";
 
 type FilePreviewProps = {
@@ -9,6 +12,7 @@ type FilePreviewProps = {
 };
 
 export function FilePreview({ name, mimeType, previewUrl, downloadUrl }: FilePreviewProps) {
+  const [zoom, setZoom] = useState(1);
   const lowercaseName = name.toLowerCase();
   const isImage =
     mimeType?.startsWith("image/") ||
@@ -18,18 +22,34 @@ export function FilePreview({ name, mimeType, previewUrl, downloadUrl }: FilePre
   return (
     <article className="overflow-hidden rounded-xl border border-slate-200 bg-white">
       {isImage && (
-        <a href={previewUrl} target="_blank" rel="noreferrer" aria-label={`Open ${name} image`}>
-          <Image
-            src={previewUrl}
-            alt={name}
-            width={1200}
-            height={800}
-            unoptimized
-            loading="lazy"
-            decoding="async"
-            className="max-h-[420px] w-full bg-slate-50 object-contain"
-          />
-        </a>
+        <div className="relative bg-slate-50">
+          <div className="max-h-[min(65svh,420px)] overflow-auto">
+            <div
+              className="relative mx-auto"
+              style={{
+                width: `${zoom * 100}%`,
+                height: `min(${zoom * 65}svh, ${zoom * 420}px)`,
+              }}
+            >
+              <Image
+                src={previewUrl}
+                alt={name}
+                unoptimized
+                loading="lazy"
+                decoding="async"
+                sizes="100vw"
+                fill
+                className="object-contain"
+              />
+            </div>
+          </div>
+          <div className="absolute right-2 top-2 flex items-center gap-1 rounded-lg border border-slate-200 bg-white/95 p-1 shadow-sm">
+            <button type="button" onClick={() => setZoom((value) => Math.max(1, value - 0.5))} disabled={zoom === 1} aria-label={`Zoom out ${name}`} className="grid h-8 w-8 place-items-center rounded-md text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"><Minus size={16} /></button>
+            <span aria-live="polite" className="min-w-10 text-center text-xs font-semibold text-slate-600">{Math.round(zoom * 100)}%</span>
+            <button type="button" onClick={() => setZoom((value) => Math.min(3, value + 0.5))} disabled={zoom === 3} aria-label={`Zoom in ${name}`} className="grid h-8 w-8 place-items-center rounded-md text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"><Plus size={16} /></button>
+            <button type="button" onClick={() => setZoom(1)} disabled={zoom === 1} aria-label={`Reset zoom ${name}`} className="grid h-8 w-8 place-items-center rounded-md text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"><RotateCcw size={15} /></button>
+          </div>
+        </div>
       )}
       {isPdf && (
         <iframe
