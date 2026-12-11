@@ -1,8 +1,9 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { ImagePlus, FileText, Trash2, Save } from "lucide-react";
+import Image from "next/image";
+import { ImagePlus, FileText, LoaderCircle, Trash2, Save } from "lucide-react";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
 
 type InitialClient = {
@@ -39,10 +40,11 @@ export function ClientForm({ initial }: { initial?: InitialClient }) {
       setError("");
       const form = new FormData(event.currentTarget);
       const supabase = createBrowserSupabase();
-      const { data: { user } } = await supabase.auth.getUser();
-      if (!user) { setError("Your session expired. Please sign in again."); setLoading(false); return; }
-
-      try {
+        try {
+          const { data: { session }, error: sessionError } = await supabase.auth.getSession();
+          if (sessionError) throw sessionError;
+          const user = session?.user;
+          if (!user) throw new Error("Your session expired. Please sign in again.");
         const payload = {
           owner_id: user.id,
           full_name: String(form.get("fullName")).trim(),
@@ -78,19 +80,22 @@ export function ClientForm({ initial }: { initial?: InitialClient }) {
           if (tokenError) throw tokenError;
         }
 
-        for (const file of documents) {
+        const documentRecords = await Promise.all(documents.map(async (file) => {
           const path = `${user.id}/${clientId}/documents/${crypto.randomUUID()}-${file.name}`;
           const { error: uploadError } = await supabase.storage.from("client-files").upload(path, file);
           if (uploadError) throw uploadError;
-          const { error: documentError } = await supabase.from("client_documents").insert({
+          return {
             client_id: clientId,
             owner_id: user.id,
             name: file.name,
             file_path: path,
             mime_type: file.type,
             size_bytes: file.size,
-          });
-          if (documentError) throw documentError;
+          };
+        }));
+        if (documentRecords.length > 0) {
+          const { error: documentsError } = await supabase.from("client_documents").insert(documentRecords);
+          if (documentsError) throw documentsError;
         }
 
         router.push(`/dashboard/clients/${clientId}`);
@@ -123,7 +128,7 @@ export function ClientForm({ initial }: { initial?: InitialClient }) {
       <section className="rounded-2xl border border-slate-200/70 bg-white p-5 lg:p-7">
         <h2 className="mb-5 text-lg font-bold">Client Photo</h2>
         <div className="flex items-center gap-5">
-          <div className="grid h-28 w-28 shrink-0 place-items-center overflow-hidden rounded-2xl border border-dashed border-slate-300 bg-slate-50 text-slate-400">{profilePreview ? <img src={profilePreview} alt="Profile preview" className="h-full w-full object-cover" /> : <ImagePlus />}</div>
+          <div className="grid h-28 w-28 shrink-0 place-items-center overflow-hidden rounded-2xl border border-dashed border-slate-300 bg-slate-50 text-slate-400">{profilePreview ? <Image src={profilePreview} alt="Profile preview" width={112} height={112} unoptimized className="h-full w-full object-cover" /> : <ImagePlus />}</div>
           <div><label className="inline-flex cursor-pointer items-center rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold hover:bg-slate-50"><ImagePlus size={17} className="mr-2" />Choose Photo<input type="file" accept="image/jpeg,image/png" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; setProfileFile(file); setProfilePreview(URL.createObjectURL(file)); }} /></label>{profilePreview && <button type="button" onClick={() => { setProfileFile(null); setProfilePreview(""); }} className="ml-2 text-sm font-bold text-red-600">Remove</button>}<p className="mt-2 text-xs text-slate-500">JPG or PNG</p></div>
         </div>
       </section>
@@ -138,7 +143,7 @@ export function ClientForm({ initial }: { initial?: InitialClient }) {
           {[["shareContact","Contact number",initial?.share_contact],["shareGender","Gender",initial?.share_gender],["shareAddress","Complete address",initial?.share_address],["documentsPublic","Uploaded documents",initial?.documents_public]].map(([name, label, checked]) => <label key={String(name)} className="flex items-center justify-between rounded-xl border px-4 py-3 text-sm font-semibold"><span>{String(label)}</span><input name={String(name)} type="checkbox" defaultChecked={Boolean(checked)} className="h-4 w-4 accent-[#26744d]" /></label>)}
         </div>
       </section>
-      <div className="flex justify-end gap-3"><button type="button" onClick={() => router.back()} className="h-12 rounded-xl border border-slate-200 px-5 text-sm font-bold">Cancel</button><button type="reset" onClick={() => { setProfilePreview(initial?.profile_url || ""); setDocuments([]); }} className="h-12 rounded-xl border border-slate-200 px-5 text-sm font-bold">Reset Form</button><button disabled={loading} className="flex h-12 items-center rounded-xl bg-[#26744d] px-5 text-sm font-bold text-white disabled:opacity-60"><Save size={17} className="mr-2" />{loading ? "Saving…" : "Save Client"}</button></div>
+      <div className="flex justify-end gap-3"><button type="button" onClick={() => router.back()} className="h-12 rounded-xl border border-slate-200 px-5 text-sm font-bold transition-colors hover:bg-slate-50">Cancel</button><button type="reset" onClick={() => { setProfilePreview(initial?.profile_url || ""); setDocuments([]); }} className="h-12 rounded-xl border border-slate-200 px-5 text-sm font-bold transition-colors hover:bg-slate-50">Reset Form</button><button disabled={loading} className="flex h-12 items-center rounded-xl bg-[#26744d] px-5 text-sm font-bold text-white transition-colors hover:bg-[#1d6040] disabled:opacity-60">{loading ? <LoaderCircle size={17} className="mr-2 animate-spin" /> : <Save size={17} className="mr-2" />}{loading ? "Saving…" : "Save Client"}</button></div>
     </form>
   );
 }

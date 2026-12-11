@@ -27,9 +27,12 @@ create table if not exists public.qr_tokens (
   client_id uuid not null unique references public.clients(id) on delete cascade,
   token text not null unique,
   active boolean not null default true,
+  expires_at timestamptz,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+alter table public.qr_tokens add column if not exists expires_at timestamptz;
 
 create table if not exists public.client_documents (
   id uuid primary key default gen_random_uuid(),
@@ -71,6 +74,33 @@ grant select, insert, update, delete on public.clients to authenticated;
 grant select, insert, update, delete on public.qr_tokens to authenticated;
 grant select, insert, delete on public.client_documents to authenticated;
 
+create or replace function public.validate_qr_expiration()
+returns trigger
+language plpgsql
+set search_path = public, pg_temp
+as $$
+begin
+  if tg_op = 'UPDATE' then
+    if old.expires_at is not null
+      and old.expires_at <= now()
+      and new.token = old.token
+      and new.expires_at is distinct from old.expires_at then
+      raise exception 'An expired QR code must be regenerated before its expiry can be changed';
+    end if;
+  end if;
+
+  if new.expires_at is not null and new.expires_at <= now() then
+    raise exception 'QR expiration must be in the future';
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists qr_tokens_validate_expiration on public.qr_tokens;
+create trigger qr_tokens_validate_expiration
+before insert or update of expires_at on public.qr_tokens
+for each row execute function public.validate_qr_expiration();
+
 insert into storage.buckets (id, name, public)
 values ('client-files', 'client-files', false)
 on conflict (id) do nothing;
@@ -98,7 +128,9 @@ as $$
   )
   from public.qr_tokens q
   join public.clients c on c.id = q.client_id
-  where q.token = p_token and q.active = true
+  where q.token = p_token
+    and q.active = true
+    and (q.expires_at is null or q.expires_at > now())
   limit 1;
 $$;
 
