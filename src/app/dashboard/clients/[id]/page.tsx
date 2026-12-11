@@ -4,6 +4,7 @@ import { QRManager } from "@/components/qr-manager";
 import { Pencil } from "lucide-react";
 import { FilePreview } from "@/components/file-preview";
 import Image from "next/image";
+import { getPublicAppUrl } from "@/lib/public-app-url";
 
 export default async function ClientDetailsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -40,7 +41,7 @@ export default async function ClientDetailsPage({ params }: { params: Promise<{ 
         </section>
         <div className="space-y-6">
           <section className="rounded-2xl border border-slate-200/70 bg-white p-6"><h2 className="mb-5 text-lg font-bold">Uploaded Documents</h2>{documentLinks.length === 0 ? <p className="grid h-32 place-items-center rounded-xl border border-dashed text-sm text-slate-500">No documents uploaded</p> : <div className="grid gap-4 sm:grid-cols-2">{documentLinks.map((document) => <FilePreview key={document.id} name={document.name} mimeType={document.mime_type} previewUrl={document.previewUrl} downloadUrl={document.downloadUrl} />)}</div>}</section>
-          <section className="rounded-2xl border border-slate-200/70 bg-white p-6"><h2 className="mb-5 text-lg font-bold">QR Code</h2>{token ? <QRManager clientId={id} token={token.token} name={client.full_name} initialActive={token.active} initialExpiresAt={token.expires_at} /> : <p className="text-sm text-slate-500">No QR code is assigned.</p>}</section>
+          <section className="rounded-2xl border border-slate-200/70 bg-white p-6"><h2 className="mb-5 text-lg font-bold">QR Code</h2>{token ? <QRManager clientId={id} token={token.token} name={client.full_name} initialActive={token.active} initialExpiresAt={token.expires_at} appUrl={getPublicAppUrl()} /> : <p className="text-sm text-slate-500">No QR code is assigned.</p>}</section>
         </div>
       </div>
     </div>

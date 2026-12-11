@@ -1,5 +1,6 @@
 import { createServerSupabase } from "@/lib/supabase/server";
 import { QRTable } from "@/components/qr-table";
+import { getPublicAppUrl } from "@/lib/public-app-url";
 
 export default async function QRPage() {
   const supabase = await createServerSupabase();
@@ -22,7 +23,7 @@ export default async function QRPage() {
     : { data: [], error: null };
   if (tokenError) throw tokenError;
 
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "") || "";
+  const appUrl = getPublicAppUrl() || "";
   const tokenByClient = new Map((tokens || []).map((token) => [token.client_id, token]));
   const rows = (clients || []).map((client) => {
     const token = tokenByClient.get(client.id);

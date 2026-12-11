@@ -42,12 +42,14 @@ export function QRManager({
   name,
   initialActive,
   initialExpiresAt,
+  appUrl,
 }: {
   clientId: string;
   token: string;
   name: string;
   initialActive: boolean;
   initialExpiresAt: string | null;
+  appUrl?: string;
 }) {
   const [dataUrl, setDataUrl] = useState("");
   const [currentToken, setCurrentToken] = useState(token);
@@ -60,7 +62,6 @@ export function QRManager({
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState("");
   const [now, setNow] = useState(0);
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/+$/, "");
   const url = appUrl
     ? `${appUrl}/qr/${currentToken}`
     : typeof window === "undefined"
