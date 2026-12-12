@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/server/require-admin";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { getPublicAppUrl } from "@/lib/public-app-url";
 
 const createUserSchema = z.object({
   email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()),
@@ -20,6 +20,14 @@ async function listAllAuthUsers(admin: ReturnType<typeof createAdminSupabase>) {
     users.push(...data.users);
     if (data.users.length < 1000) return users;
   }
+}
+
+async function removeCreationPermit(admin: ReturnType<typeof createAdminSupabase>, permitToken: string) {
+  const { error } = await admin
+    .from("admin_account_creation_permits")
+    .delete()
+    .eq("permit_token", permitToken);
+  if (error) console.error("Could not remove temporary administrator account permit:", error);
 }
 
 export async function GET() {
@@ -77,6 +85,7 @@ export async function POST(request: Request) {
   }
 
   let createdUserId: string | null = null;
+  let createdPermitToken: string | null = null;
   let adminClient: ReturnType<typeof createAdminSupabase> | null = null;
   try {
     const admin = createAdminSupabase();
@@ -94,18 +103,51 @@ export async function POST(request: Request) {
       }
     }
 
-    const appUrl = getPublicAppUrl() || new URL(request.url).origin;
-    const setupRedirect = new URL("/auth/callback", appUrl);
-    setupRedirect.searchParams.set("next", "/reset-password");
-    const { data, error: createError } = await admin.auth.admin.inviteUserByEmail(email, {
-      data: { full_name: fullName },
-      redirectTo: setupRedirect.toString(),
+    const { error: expiredPermitsError } = await admin
+      .from("admin_account_creation_permits")
+      .delete()
+      .lt("expires_at", new Date().toISOString());
+    if (expiredPermitsError) {
+      console.error("Could not clear expired administrator account permits:", expiredPermitsError);
+      return NextResponse.json(
+        { error: "Account creation is not configured. Apply the updated admin password account-creation migration in Supabase." },
+        { status: 503 },
+      );
+    }
+
+    const permitToken = randomBytes(32).toString("hex");
+    const { error: permitError } = await admin.from("admin_account_creation_permits").insert({
+      permit_token: permitToken,
+      email,
+      expires_at: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+    });
+    if (permitError) {
+      console.error("Could not authorize administrator account creation:", permitError);
+      return NextResponse.json(
+        { error: "Account creation is not configured. Apply the updated admin password account-creation migration in Supabase." },
+        { status: 503 },
+      );
+    }
+    createdPermitToken = permitToken;
+
+    const { data, error: createError } = await admin.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: {
+        full_name: fullName,
+        admin_account_creation_permit: permitToken,
+      },
     });
     if (createError) {
+      await removeCreationPermit(admin, permitToken);
+      createdPermitToken = null;
       const message = createError.message.toLowerCase().includes("already")
         ? "An account with this email already exists."
-        : createError.message;
-      console.error("Supabase rejected administrator account invitation:", {
+        : createError.message === "Database error creating new user"
+          ? "Supabase blocked account creation. Run the updated admin password account-creation migration in this project, then retry."
+          : createError.message;
+      console.error("Supabase rejected administrator account creation:", {
         code: createError.code,
         message: createError.message,
       });
@@ -119,15 +161,17 @@ export async function POST(request: Request) {
       );
     }
     if (!data.user) {
+      await removeCreationPermit(admin, permitToken);
+      createdPermitToken = null;
       return NextResponse.json({ error: "Supabase did not return the created account." }, { status: 502 });
     }
     createdUserId = data.user.id;
+    createdPermitToken = null;
 
-    const { error: passwordError } = await admin.auth.admin.updateUserById(data.user.id, {
-      password,
-      email_confirm: true,
+    const { error: metadataError } = await admin.auth.admin.updateUserById(data.user.id, {
+      user_metadata: { full_name: fullName },
     });
-    if (passwordError) throw passwordError;
+    if (metadataError) throw metadataError;
 
     const { error: profileError } = await admin.from("profiles").upsert(
       {
@@ -143,6 +187,9 @@ export async function POST(request: Request) {
     createdUserId = null;
     return NextResponse.json({ created: true }, { status: 201 });
   } catch (error) {
+    if (createdPermitToken && adminClient) {
+      await removeCreationPermit(adminClient, createdPermitToken);
+    }
     if (createdUserId && adminClient) {
       const { error: rollbackError } = await adminClient.auth.admin.deleteUser(createdUserId);
       if (rollbackError) console.error("Could not remove incomplete account:", rollbackError);
