@@ -4,8 +4,8 @@ import { requireAdmin } from "@/lib/server/require-admin";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { getPublicAppUrl } from "@/lib/public-app-url";
 
-const inviteSchema = z.object({
-  email: z.string().email().max(254),
+const createUserSchema = z.object({
+  email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()),
   fullName: z.string().trim().min(2).max(120),
   role: z.enum(["admin", "checkpoint"]),
   checkpointId: z.string().uuid().nullable().optional(),
@@ -65,9 +65,9 @@ export async function POST(request: Request) {
   } catch {
     return NextResponse.json({ error: "A valid JSON request is required." }, { status: 400 });
   }
-  const parsed = inviteSchema.safeParse(body);
+  const parsed = createUserSchema.safeParse(body);
   if (!parsed.success) {
-    return NextResponse.json({ error: parsed.error.issues[0]?.message || "Invalid invitation details." }, { status: 400 });
+    return NextResponse.json({ error: parsed.error.issues[0]?.message || "Invalid account details." }, { status: 400 });
   }
 
   const { email, fullName, role, checkpointId } = parsed.data;
@@ -75,8 +75,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Choose a checkpoint for checkpoint personnel." }, { status: 400 });
   }
 
+  let createdUserId: string | null = null;
+  let adminClient: ReturnType<typeof createAdminSupabase> | null = null;
   try {
     const admin = createAdminSupabase();
+    adminClient = admin;
     if (role === "checkpoint") {
       const { data: checkpoint, error: checkpointError } = await admin
         .from("checkpoints")
@@ -91,18 +94,22 @@ export async function POST(request: Request) {
     }
 
     const appUrl = getPublicAppUrl() || new URL(request.url).origin;
-    const inviteRedirect = new URL("/auth/callback", appUrl);
-    inviteRedirect.searchParams.set("next", "/reset-password");
-    const { data, error: inviteError } = await admin.auth.admin.inviteUserByEmail(email, {
+    const setupRedirect = new URL("/auth/callback", appUrl);
+    setupRedirect.searchParams.set("next", "/reset-password");
+    const { data, error: createError } = await admin.auth.admin.inviteUserByEmail(email, {
       data: { full_name: fullName },
-      redirectTo: inviteRedirect.toString(),
+      redirectTo: setupRedirect.toString(),
     });
-    if (inviteError) {
-      return NextResponse.json({ error: inviteError.message }, { status: 400 });
+    if (createError) {
+      return NextResponse.json(
+        { error: createError.message.toLowerCase().includes("already") ? "An account with this email already exists." : "The account could not be created." },
+        { status: 400 },
+      );
     }
     if (!data.user) {
-      return NextResponse.json({ error: "The invitation did not create an account." }, { status: 502 });
+      return NextResponse.json({ error: "Supabase did not return the created account." }, { status: 502 });
     }
+    createdUserId = data.user.id;
 
     const { error: profileError } = await admin.from("profiles").upsert(
       {
@@ -113,15 +120,16 @@ export async function POST(request: Request) {
       },
       { onConflict: "id" },
     );
-    if (profileError) {
-      const { error: rollbackError } = await admin.auth.admin.deleteUser(data.user.id);
-      if (rollbackError) console.error("Could not remove incomplete invited account:", rollbackError);
-      throw profileError;
-    }
+    if (profileError) throw profileError;
 
-    return NextResponse.json({ invited: true }, { status: 201 });
+    createdUserId = null;
+    return NextResponse.json({ created: true }, { status: 201 });
   } catch (error) {
-    console.error("Could not invite administrator account:", error);
-    return NextResponse.json({ error: "The invitation could not be completed." }, { status: 503 });
+    if (createdUserId && adminClient) {
+      const { error: rollbackError } = await adminClient.auth.admin.deleteUser(createdUserId);
+      if (rollbackError) console.error("Could not remove incomplete account:", rollbackError);
+    }
+    console.error("Could not create administrator account:", error);
+    return NextResponse.json({ error: "The account could not be created." }, { status: 503 });
   }
 }

@@ -7,6 +7,8 @@ const updateSchema = z.object({
   role: z.enum(["admin", "checkpoint", "pending"]),
   checkpointId: z.string().uuid().nullable().optional(),
   isActive: z.boolean(),
+  fullName: z.string().trim().min(2).max(120),
+  email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()),
 });
 
 export async function PATCH(
@@ -36,7 +38,7 @@ export async function PATCH(
     return NextResponse.json({ error: parsed.error.issues[0]?.message || "Invalid role assignment." }, { status: 400 });
   }
 
-  const { role, checkpointId, isActive } = parsed.data;
+  const { role, checkpointId, isActive, fullName, email } = parsed.data;
   if (role === "checkpoint" && !checkpointId) {
     return NextResponse.json({ error: "Choose a checkpoint for checkpoint personnel." }, { status: 400 });
   }
@@ -45,7 +47,7 @@ export async function PATCH(
     const admin = createAdminSupabase();
     const { data: currentProfile, error: currentProfileError } = await admin
       .from("profiles")
-      .select("role")
+      .select("role, full_name")
       .eq("id", userId)
       .maybeSingle();
     if (currentProfileError) throw currentProfileError;
@@ -67,9 +69,31 @@ export async function PATCH(
       }
     }
 
+    const { data: authUser, error: authUserError } = await admin.auth.admin.getUserById(userId);
+    if (authUserError) throw authUserError;
+    if (!authUser.user) return NextResponse.json({ error: "Account not found." }, { status: 404 });
+
+    const previousEmail = authUser.user.email || "";
+    const previousMetadata = authUser.user.user_metadata || {};
+    const emailChanged = email !== previousEmail.toLowerCase();
+    const nameChanged = fullName !== currentProfile.full_name;
+    if (emailChanged || nameChanged) {
+      const { error: authUpdateError } = await admin.auth.admin.updateUserById(userId, {
+        ...(emailChanged ? { email, email_confirm: true } : {}),
+        ...(nameChanged ? { user_metadata: { ...previousMetadata, full_name: fullName } } : {}),
+      });
+      if (authUpdateError) {
+        return NextResponse.json(
+          { error: authUpdateError.message.toLowerCase().includes("already") ? "An account with this email already exists." : "The account details could not be updated." },
+          { status: 400 },
+        );
+      }
+    }
+
     const { data, error } = await admin
       .from("profiles")
       .update({
+        full_name: fullName,
         role,
         is_active: isActive,
         checkpoint_id: role === "checkpoint" ? checkpointId : null,
@@ -77,8 +101,17 @@ export async function PATCH(
       .eq("id", userId)
       .select("id")
       .maybeSingle();
-    if (error) throw error;
-    if (!data) return NextResponse.json({ error: "Account not found." }, { status: 404 });
+    if (error || !data) {
+      if (emailChanged || nameChanged) {
+        const { error: rollbackError } = await admin.auth.admin.updateUserById(userId, {
+          ...(emailChanged ? { email: previousEmail, email_confirm: true } : {}),
+          ...(nameChanged ? { user_metadata: previousMetadata } : {}),
+        });
+        if (rollbackError) console.error("Could not roll back account details after profile update failed:", rollbackError);
+      }
+      if (error) throw error;
+      return NextResponse.json({ error: "Account not found." }, { status: 404 });
+    }
 
     return NextResponse.json({ updated: true });
   } catch (error) {
