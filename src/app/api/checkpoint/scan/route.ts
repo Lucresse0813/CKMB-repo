@@ -9,6 +9,14 @@ const scanSchema = z.object({
   checkpointId: z.string().uuid().nullable().optional(),
 });
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function nullableString(value: unknown): string | null {
+  return typeof value === "string" ? value : null;
+}
+
 export async function POST(request: Request) {
   let body: unknown;
   try {
@@ -55,5 +63,44 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "The scan result was not returned by the database." }, { status: 502 });
   }
 
-  return NextResponse.json(data);
+  if (!isRecord(data)) {
+    return NextResponse.json({ error: "The scan result has an invalid format." }, { status: 502 });
+  }
+
+  const responseBody: Record<string, unknown> = { ...data };
+  if (data.status === "successful" || data.status === "already_recorded") {
+    const { data: publicClient, error: publicClientError } = await supabase.rpc(
+      "get_public_client",
+      { p_token: parsed.data.qrValue },
+    );
+
+    if (publicClientError) {
+      console.error("Could not load QR-shared client information after checkpoint scan:", publicClientError.message);
+      responseBody.client_details_error = "The scan was recorded, but shared client information could not be loaded.";
+    } else if (!isRecord(publicClient) || typeof publicClient.full_name !== "string") {
+      responseBody.client_details_error = "The scan was recorded, but no shared client information is available.";
+    } else {
+      const totalBoardFeet = publicClient.total_board_feet;
+      const profileImageAvailable =
+        typeof publicClient.profile_url === "string" && publicClient.profile_url.length > 0;
+
+      responseBody.client_details = {
+        full_name: publicClient.full_name,
+        profile_image_url: profileImageAvailable
+          ? `/api/qr/${encodeURIComponent(parsed.data.qrValue)}/files/profile`
+          : null,
+        contact_number: nullableString(publicClient.contact_number),
+        gender: nullableString(publicClient.gender),
+        address: nullableString(publicClient.address),
+        forest_product_type: nullableString(publicClient.forest_product_type),
+        total_board_feet:
+          typeof totalBoardFeet === "number" || typeof totalBoardFeet === "string"
+            ? totalBoardFeet
+            : null,
+        approved_by_name: nullableString(publicClient.approved_by_name),
+      };
+    }
+  }
+
+  return NextResponse.json(responseBody);
 }

@@ -1,9 +1,20 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Camera, CircleCheck, CircleX, LoaderCircle, RotateCcw, ScanLine, ShieldAlert, X } from "lucide-react";
+import Image from "next/image";
+import { Camera, CircleCheck, CircleX, LoaderCircle, RotateCcw, ScanLine, ShieldAlert, UserRound, X } from "lucide-react";
 
 type Checkpoint = { id: string; name: string; location: string };
+type ScannedClientDetails = {
+  full_name: string;
+  profile_image_url: string | null;
+  contact_number: string | null;
+  gender: string | null;
+  address: string | null;
+  forest_product_type: string | null;
+  total_board_feet: number | string | null;
+  approved_by_name: string | null;
+};
 type ScanResult = {
   id: string;
   status: "successful" | "invalid" | "already_recorded";
@@ -14,6 +25,8 @@ type ScanResult = {
   checkpoint_location: string;
   scanned_by_name: string;
   scanned_at: string;
+  client_details?: ScannedClientDetails;
+  client_details_error?: string;
 };
 
 function messageFrom(error: unknown) {
@@ -49,6 +62,7 @@ export function CheckpointScanner({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<ScanResult | null>(null);
+  const [profileImageUnavailable, setProfileImageUnavailable] = useState(false);
 
   function stopCamera() {
     controlsRef.current?.stop();
@@ -89,6 +103,7 @@ export function CheckpointScanner({
       });
       const body = await response.json();
       if (!response.ok) throw new Error(body.error || "The scan could not be recorded.");
+      setProfileImageUnavailable(false);
       setResult(body as ScanResult);
     } catch (caught) {
       setError(messageFrom(caught));
@@ -243,11 +258,49 @@ export function CheckpointScanner({
                 <p className="mt-1 text-sm">Checkpoint: {result.checkpoint_name} · {result.checkpoint_location}</p>
                 {result.qr_code_id && <p className="mt-1 break-all text-xs text-slate-600">QR Code ID: {result.qr_code_id}</p>}
                 {result.status === "invalid" && <p className="mt-1 text-sm">This code is not valid, active, or linked to a client.</p>}
+                {result.client_details_error && <p className="mt-3 rounded-lg bg-amber-100 px-3 py-2 text-sm text-amber-900">{result.client_details_error}</p>}
               </div>
               <button type="button" onClick={() => setResult(null)} aria-label="Dismiss scan result" className="ml-auto rounded-lg p-1 text-slate-500 hover:bg-black/5">
                 <X size={17} />
               </button>
             </div>
+            {result.client_details && (
+              <section className="mt-4 rounded-xl border border-emerald-200 bg-white p-4">
+                <h3 className="mb-3 text-sm font-bold text-slate-800">Client information shared by this QR code</h3>
+                <div className="flex items-start gap-4">
+                  <div className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-xl bg-emerald-50 text-[#26744d]">
+                    {result.client_details.profile_image_url && !profileImageUnavailable ? (
+                      <Image
+                        src={result.client_details.profile_image_url}
+                        alt={`Profile photo of ${result.client_details.full_name}`}
+                        width={80}
+                        height={80}
+                        unoptimized
+                        className="h-full w-full object-cover"
+                        onError={() => setProfileImageUnavailable(true)}
+                      />
+                    ) : (
+                      <div className="flex flex-col items-center gap-1">
+                        <UserRound size={28} aria-hidden />
+                        <span className="text-[10px] font-semibold">No photo</span>
+                      </div>
+                    )}
+                  </div>
+                  <dl className="grid min-w-0 flex-1 gap-x-5 gap-y-3 text-sm sm:grid-cols-2">
+                    <div className="sm:col-span-2">
+                      <dt className="text-xs font-semibold uppercase text-slate-400">Full Name</dt>
+                      <dd className="mt-1 font-semibold">{result.client_details.full_name}</dd>
+                    </div>
+                    {result.client_details.contact_number && <div><dt className="text-xs font-semibold uppercase text-slate-400">Contact Number</dt><dd className="mt-1">{result.client_details.contact_number}</dd></div>}
+                    {result.client_details.gender && <div><dt className="text-xs font-semibold uppercase text-slate-400">Gender</dt><dd className="mt-1">{result.client_details.gender}</dd></div>}
+                    {result.client_details.address && <div className="sm:col-span-2"><dt className="text-xs font-semibold uppercase text-slate-400">Address</dt><dd className="mt-1 break-words">{result.client_details.address}</dd></div>}
+                    {result.client_details.forest_product_type && <div><dt className="text-xs font-semibold uppercase text-slate-400">Forest Product</dt><dd className="mt-1">{result.client_details.forest_product_type}</dd></div>}
+                    {result.client_details.total_board_feet !== null && <div><dt className="text-xs font-semibold uppercase text-slate-400">Total Board Feet</dt><dd className="mt-1">{Number(result.client_details.total_board_feet).toLocaleString()} board ft</dd></div>}
+                    {result.client_details.approved_by_name && <div><dt className="text-xs font-semibold uppercase text-slate-400">Approved By</dt><dd className="mt-1">{result.client_details.approved_by_name}</dd></div>}
+                  </dl>
+                </div>
+              </section>
+            )}
           </div>
         )}
 

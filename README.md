@@ -24,6 +24,8 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 For a new Supabase project, apply `supabase/schema.sql`, then `supabase/shared-admin-records-migration.sql`, then `supabase/qr-checkpoint-scanning-migration.sql` before deploying the application. For an existing project, apply the existing account-limit and QR-expiration migrations, then `supabase/shared-admin-records-migration.sql`, and finally `supabase/qr-checkpoint-scanning-migration.sql`. The final migration removes the account cap, switches account creation to administrator invitations, assigns existing accounts the administrator role, and installs checkpoint roles, scan logs, notifications, role-based row/storage security, and fixed 24-hour session enforcement.
 
+For an existing project that already applied the QR checkpoint migration, also run `supabase/fix-client-storage-file-access.sql` once. It corrects the storage policies so administrators can preview and download uploaded client documents.
+
 Existing accounts are promoted to administrators when the new migration runs. On a brand-new project with no existing administrator, first use Supabase Authentication to invite the initial administrator, then assign that invited account once in the SQL Editor:
 
 ```sql

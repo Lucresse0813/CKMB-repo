@@ -226,11 +226,11 @@ create policy "Authenticated admins can read shared client files"
     and exists (
       select 1
       from public.clients c
-      where c.profile_url = name
+      where c.profile_url = storage.objects.name
          or exists (
            select 1
            from public.client_documents d
-           where d.client_id = c.id and d.file_path = name
+           where d.client_id = c.id and d.file_path = storage.objects.name
          )
     )
   );
@@ -273,11 +273,11 @@ create policy "Authenticated admins can delete shared client files"
     and exists (
       select 1
       from public.clients c
-      where c.profile_url = name
+      where c.profile_url = storage.objects.name
          or exists (
            select 1
            from public.client_documents d
-           where d.client_id = c.id and d.file_path = name
+           where d.client_id = c.id and d.file_path = storage.objects.name
          )
     )
   );
