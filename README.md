@@ -26,6 +26,8 @@ For a new Supabase project, apply `supabase/schema.sql`. For an existing project
 
 The dashboard treats authenticated accounts as administrators, matching the existing account model. Keep administrator authentication enabled; the private `client-files` bucket only serves files associated with shared client records. Camera capture requires browser permission and a secure context (HTTPS, or localhost during development); file uploads remain available when camera access is unavailable.
 
+The client form also provides front/rear camera selection and a document scanner. OpenCV.js is loaded only when scanning starts and processes images locally for edge detection, perspective correction, manual crop adjustment, and color/grayscale/black-and-white filters. Scans can be saved as images or combined into a PDF. Exported images retain their captured pixel dimensions (processing does not upscale them) and carry 240-DPI metadata; PDF page dimensions are calculated from those pixels at 240 DPI, so scan detail still depends on the camera's actual resolution.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

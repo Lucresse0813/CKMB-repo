@@ -1,77 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Camera, Check, LoaderCircle, RotateCcw, X } from "lucide-react";
 import Image from "next/image";
+import { CameraFacingMode, useCameraStream } from "@/hooks/use-camera-stream";
 
 type CameraCaptureProps = {
   label: string;
-  facingMode: "environment" | "user";
+  facingMode: CameraFacingMode;
   onCapture: (file: File) => void;
 };
 
-function cameraErrorMessage(error: unknown) {
-  if (error instanceof DOMException) {
-    if (error.name === "NotAllowedError" || error.name === "SecurityError") {
-      return "Camera access was denied. Allow camera permission in your browser settings, or choose a file instead.";
-    }
-    if (error.name === "NotFoundError" || error.name === "DevicesNotFoundError") {
-      return "No camera was found on this device. Choose a file instead.";
-    }
-    if (error.name === "NotReadableError" || error.name === "TrackStartError") {
-      return "The camera is already in use or unavailable. Close other apps using it and try again.";
-    }
-  }
-  return "Could not start the camera. Check browser permissions or choose a file instead.";
-}
-
 export function CameraCapture({ label, facingMode, onCapture }: CameraCaptureProps) {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
   const [open, setOpen] = useState(false);
+  const [activeFacingMode, setActiveFacingMode] = useState(facingMode);
   const [previewUrl, setPreviewUrl] = useState("");
   const [capturedFile, setCapturedFile] = useState<File | null>(null);
-  const [error, setError] = useState("");
-  const [starting, setStarting] = useState(false);
-
-  useEffect(() => {
-    if (!open) return;
-    let disposed = false;
-
-    async function startCamera() {
-      setStarting(true);
-      setError("");
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setError("Camera access is not available in this browser or page. Use a secure connection or choose a file instead.");
-        setStarting(false);
-        return;
-      }
-
-      try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: { ideal: facingMode } },
-          audio: false,
-        });
-        if (disposed) {
-          stream.getTracks().forEach((track) => track.stop());
-          return;
-        }
-        streamRef.current = stream;
-        if (videoRef.current) videoRef.current.srcObject = stream;
-      } catch (caught) {
-        if (!disposed) setError(cameraErrorMessage(caught));
-      } finally {
-        if (!disposed) setStarting(false);
-      }
-    }
-
-    void startCamera();
-    return () => {
-      disposed = true;
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-    };
-  }, [facingMode, open]);
+  const [captureError, setCaptureError] = useState("");
+  const { videoRef, cameraCount, error: cameraError, starting } = useCameraStream(
+    open && !previewUrl,
+    activeFacingMode,
+  );
 
   useEffect(() => {
     return () => {
@@ -83,13 +32,13 @@ export function CameraCapture({ label, facingMode, onCapture }: CameraCapturePro
     setOpen(false);
     setPreviewUrl("");
     setCapturedFile(null);
-    setError("");
+    setCaptureError("");
   }
 
   async function capture() {
     const video = videoRef.current;
     if (!video?.videoWidth || !video.videoHeight) {
-      setError("The camera is not ready yet. Please wait a moment and try again.");
+      setCaptureError("The camera is not ready yet. Please wait a moment and try again.");
       return;
     }
     const canvas = document.createElement("canvas");
@@ -98,7 +47,7 @@ export function CameraCapture({ label, facingMode, onCapture }: CameraCapturePro
     canvas.height = Math.round(video.videoHeight * scale);
     const context = canvas.getContext("2d");
     if (!context) {
-      setError("Could not prepare the captured image. Please try again.");
+      setCaptureError("Could not prepare the captured image. Please try again.");
       return;
     }
     context.drawImage(video, 0, 0);
@@ -106,7 +55,7 @@ export function CameraCapture({ label, facingMode, onCapture }: CameraCapturePro
       canvas.toBlob(resolve, "image/jpeg", 0.9),
     );
     if (!blob) {
-      setError("Could not create the captured image. Please try again.");
+      setCaptureError("Could not create the captured image. Please try again.");
       return;
     }
 
@@ -116,13 +65,13 @@ export function CameraCapture({ label, facingMode, onCapture }: CameraCapturePro
     });
     setCapturedFile(file);
     setPreviewUrl(URL.createObjectURL(file));
-    setError("");
+    setCaptureError("");
   }
 
   function retake() {
     setPreviewUrl("");
     setCapturedFile(null);
-    setError("");
+    setCaptureError("");
   }
 
   return (
@@ -157,27 +106,30 @@ export function CameraCapture({ label, facingMode, onCapture }: CameraCapturePro
             </header>
             <div className="p-4 sm:p-5">
               <div className="relative grid aspect-[4/3] max-h-[60vh] place-items-center overflow-hidden rounded-xl bg-slate-950">
-                <video
-                  ref={videoRef}
-                  autoPlay
-                  playsInline
-                  muted
-                  aria-label="Camera preview"
-                  className={`h-full w-full object-contain ${previewUrl ? "hidden" : ""}`}
-                />
+                {!previewUrl && <video ref={videoRef} autoPlay playsInline muted aria-label="Camera preview" className="h-full w-full object-contain" />}
                 {previewUrl && <Image src={previewUrl} alt="Captured image preview" width={720} height={540} unoptimized className="h-full w-full object-contain" />}
                 {starting && !previewUrl && (
                   <div className="absolute inset-0 grid place-items-center bg-slate-950 text-white">
                     <span className="flex items-center gap-2 text-sm"><LoaderCircle size={18} className="animate-spin" />Starting camera…</span>
                   </div>
                 )}
-                {error && !previewUrl && (
+                {cameraError && !previewUrl && (
                   <div className="absolute inset-0 grid place-items-center bg-slate-950 px-6 text-center text-sm text-white">
-                    <p>{error}</p>
+                    <p>{cameraError}</p>
                   </div>
                 )}
               </div>
-              {error && previewUrl && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
+              {captureError && <p role="alert" className="mt-3 text-sm text-red-700">{captureError}</p>}
+              {!previewUrl && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <label htmlFor="photo-camera-choice" className="text-xs font-semibold text-slate-600">Camera</label>
+                  <select id="photo-camera-choice" value={activeFacingMode} onChange={(event) => setActiveFacingMode(event.target.value as CameraFacingMode)} className="h-10 min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-3 text-sm">
+                    <option value="user">Front Camera (Selfie Camera)</option>
+                    <option value="environment">Rear Camera (Back Camera)</option>
+                  </select>
+                  {cameraCount === 1 && <span className="w-full text-xs text-slate-500">Only one camera is available; this device may not support switching.</span>}
+                </div>
+              )}
               <p className="mt-3 text-xs text-slate-500">Your camera image is only saved after you confirm it and save this client.</p>
               <div className="mt-4 flex flex-wrap justify-end gap-2">
                 {previewUrl ? (
@@ -197,7 +149,7 @@ export function CameraCapture({ label, facingMode, onCapture }: CameraCapturePro
                     </button>
                   </>
                 ) : (
-                  <button type="button" onClick={() => void capture()} disabled={starting || Boolean(error)} className="inline-flex h-11 items-center rounded-xl bg-[#26744d] px-4 text-sm font-bold text-white hover:bg-[#1d6040] disabled:opacity-50">
+                  <button type="button" onClick={() => void capture()} disabled={starting || Boolean(cameraError)} className="inline-flex h-11 items-center rounded-xl bg-[#26744d] px-4 text-sm font-bold text-white hover:bg-[#1d6040] disabled:opacity-50">
                     <Camera size={16} className="mr-2" />Capture
                   </button>
                 )}
