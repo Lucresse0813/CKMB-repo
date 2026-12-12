@@ -98,18 +98,20 @@ export async function POST(request: Request) {
       password,
       email_confirm: true,
       user_metadata: { full_name: fullName },
+      app_metadata: { admin_account_creation: "true" },
     });
     if (createError) {
+      const message = createError.message.toLowerCase().includes("already")
+        ? "An account with this email already exists."
+        : createError.message === "Database error creating new user"
+          ? "Supabase blocked direct account creation. Apply the admin password account-creation migration in Supabase SQL Editor, then try again."
+          : createError.message;
       console.error("Supabase rejected administrator account creation:", {
         code: createError.code,
         message: createError.message,
       });
       return NextResponse.json(
-        {
-          error: createError.code === "email_exists" || createError.message.toLowerCase().includes("already")
-            ? "An account with this email already exists."
-            : createError.message,
-        },
+        { error: createError.code === "email_exists" ? "An account with this email already exists." : message },
         {
           status: typeof createError.status === "number" && createError.status >= 400 && createError.status < 500
             ? createError.status
