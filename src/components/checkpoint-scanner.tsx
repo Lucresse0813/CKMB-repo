@@ -12,7 +12,8 @@ type ScannedClientDetails = {
   gender: string | null;
   address: string | null;
   forest_product_type: string | null;
-  total_board_feet: number | string | null;
+  quantity: number | string | null;
+  measurement_unit: string;
   approved_by_name: string | null;
 };
 type ScanResult = {
@@ -295,7 +296,7 @@ export function CheckpointScanner({
                     {result.client_details.gender && <div><dt className="text-xs font-semibold uppercase text-black">Gender</dt><dd className="mt-1 text-black">{result.client_details.gender}</dd></div>}
                     {result.client_details.address && <div className="sm:col-span-2"><dt className="text-xs font-semibold uppercase text-black">Address</dt><dd className="mt-1 break-words text-black">{result.client_details.address}</dd></div>}
                     {result.client_details.forest_product_type && <div><dt className="text-xs font-semibold uppercase text-black">Forest Product</dt><dd className="mt-1 text-black">{result.client_details.forest_product_type}</dd></div>}
-                    {result.client_details.total_board_feet !== null && <div><dt className="text-xs font-semibold uppercase text-black">Total Board Feet</dt><dd className="mt-1 text-black">{Number(result.client_details.total_board_feet).toLocaleString()} board ft</dd></div>}
+                    {result.client_details.quantity !== null && <div><dt className="text-xs font-semibold uppercase text-black">Quantity</dt><dd className="mt-1 text-black">{Number(result.client_details.quantity).toLocaleString()} {result.client_details.measurement_unit === "M3" ? "Cubic Meter (m³)" : "Board Feet (BF)"}</dd></div>}
                     {result.client_details.approved_by_name && <div><dt className="text-xs font-semibold uppercase text-black">Approved By</dt><dd className="mt-1 text-black">{result.client_details.approved_by_name}</dd></div>}
                   </dl>
                 </div>

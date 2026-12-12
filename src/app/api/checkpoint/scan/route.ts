@@ -80,7 +80,7 @@ export async function POST(request: Request) {
     } else if (!isRecord(publicClient) || typeof publicClient.full_name !== "string") {
       responseBody.client_details_error = "The scan was recorded, but no shared client information is available.";
     } else {
-      const totalBoardFeet = publicClient.total_board_feet;
+      const quantity = publicClient.quantity ?? publicClient.total_board_feet;
       const profileImageAvailable =
         typeof publicClient.profile_url === "string" && publicClient.profile_url.length > 0;
 
@@ -93,10 +93,11 @@ export async function POST(request: Request) {
         gender: nullableString(publicClient.gender),
         address: nullableString(publicClient.address),
         forest_product_type: nullableString(publicClient.forest_product_type),
-        total_board_feet:
-          typeof totalBoardFeet === "number" || typeof totalBoardFeet === "string"
-            ? totalBoardFeet
+        quantity:
+          typeof quantity === "number" || typeof quantity === "string"
+            ? quantity
             : null,
+        measurement_unit: nullableString(publicClient.measurement_unit) || "BF",
         approved_by_name: nullableString(publicClient.approved_by_name),
       };
     }

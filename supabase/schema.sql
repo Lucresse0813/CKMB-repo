@@ -15,7 +15,13 @@ create table if not exists public.clients (
   address text not null,
   profile_url text,
   forest_product_type text,
+  quantity numeric(15, 3),
+  measurement_unit text not null default 'BF' check (measurement_unit in ('BF', 'M3')),
   total_board_feet numeric(14, 2),
+  vehicle_type text,
+  plate_number text,
+  destination text,
+  consignee text,
   registered_by uuid not null references auth.users(id),
   approved_by_name text not null,
   last_modified_by uuid not null references auth.users(id),
@@ -24,7 +30,18 @@ create table if not exists public.clients (
   share_address boolean not null default false,
   documents_public boolean not null default false,
   created_at timestamptz not null default now(),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  constraint clients_quantity_nonnegative_check
+    check (quantity is null or quantity >= 0),
+  constraint clients_legacy_board_feet_unit_check
+    check (total_board_feet is null or measurement_unit = 'BF'),
+  constraint clients_transport_text_length_check
+    check (
+      (vehicle_type is null or char_length(vehicle_type) <= 80)
+      and (plate_number is null or char_length(plate_number) <= 24)
+      and (destination is null or char_length(destination) <= 240)
+      and (consignee is null or char_length(consignee) <= 160)
+    )
 );
 
 create index if not exists clients_owner_created_at_idx
@@ -91,6 +108,13 @@ begin
   end if;
 
   if tg_op = 'UPDATE' then
+    if new.total_board_feet is distinct from old.total_board_feet
+      and new.quantity is not distinct from old.quantity
+      and new.measurement_unit is not distinct from old.measurement_unit then
+      new.quantity := new.total_board_feet;
+      new.measurement_unit := 'BF';
+    end if;
+
     new.owner_id := old.owner_id;
     new.registered_by := old.registered_by;
     new.approved_by_name := old.approved_by_name;
@@ -99,15 +123,34 @@ begin
     new.updated_at := now();
 
     if new.forest_product_type is distinct from old.forest_product_type
-      or new.total_board_feet is distinct from old.total_board_feet then
+      or new.quantity is distinct from old.quantity
+      or new.measurement_unit is distinct from old.measurement_unit then
       if new.forest_product_type is null or btrim(new.forest_product_type) = '' then
         raise exception 'Type of forest product is required';
       end if;
-      if new.total_board_feet is null or new.total_board_feet < 0 then
-        raise exception 'Total board feet must be zero or greater';
+      if new.quantity is null or new.quantity < 0 then
+        raise exception 'Quantity must be zero or greater';
+      end if;
+      if new.measurement_unit not in ('BF', 'M3') then
+        raise exception 'Choose Board Feet or Cubic Meter as the measurement unit';
+      end if;
+      if new.measurement_unit = 'BF' and new.quantity <> round(new.quantity, 2) then
+        raise exception 'Board Feet quantity can have up to two decimal places';
       end if;
     end if;
+
+    if new.quantity is distinct from old.quantity
+      or new.measurement_unit is distinct from old.measurement_unit
+      or new.total_board_feet is distinct from old.total_board_feet then
+      new.total_board_feet :=
+        case when new.measurement_unit = 'BF' then new.quantity else null end;
+    end if;
   else
+    if new.quantity is null and new.total_board_feet is not null then
+      new.quantity := new.total_board_feet;
+      new.measurement_unit := 'BF';
+    end if;
+
     if auth.uid() is null then
       raise exception 'An authenticated user is required to register a client';
     end if;
@@ -138,9 +181,17 @@ begin
     if new.forest_product_type is null or btrim(new.forest_product_type) = '' then
       raise exception 'Type of forest product is required';
     end if;
-    if new.total_board_feet is null or new.total_board_feet < 0 then
-      raise exception 'Total board feet must be zero or greater';
+    if new.quantity is null or new.quantity < 0 then
+      raise exception 'Quantity must be zero or greater';
     end if;
+    if new.measurement_unit not in ('BF', 'M3') then
+      raise exception 'Choose Board Feet or Cubic Meter as the measurement unit';
+    end if;
+    if new.measurement_unit = 'BF' and new.quantity <> round(new.quantity, 2) then
+      raise exception 'Board Feet quantity can have up to two decimal places';
+    end if;
+    new.total_board_feet :=
+      case when new.measurement_unit = 'BF' then new.quantity else null end;
   end if;
 
   return new;
@@ -447,6 +498,11 @@ insert into storage.buckets (id, name, public)
 values ('client-files', 'client-files', false)
 on conflict (id) do nothing;
 
+update storage.buckets
+set allowed_mime_types = array['image/jpeg', 'image/png', 'application/pdf']::text[],
+    file_size_limit = 10485760
+where id = 'client-files';
+
 drop policy if exists "Users manage own client files" on storage.objects;
 create policy "Authenticated admins can read shared client files"
   on storage.objects for select to authenticated
@@ -525,6 +581,8 @@ as $$
     'gender', case when c.share_gender then c.gender else null end,
     'address', case when c.share_address then c.address else null end,
     'forest_product_type', c.forest_product_type,
+    'quantity', c.quantity,
+    'measurement_unit', c.measurement_unit,
     'total_board_feet', c.total_board_feet,
     'approved_by_name', c.approved_by_name,
     'documents', case when c.documents_public then
