@@ -9,9 +9,10 @@ type FilePreviewProps = {
   mimeType: string | null;
   previewUrl: string;
   downloadUrl: string;
+  unavailable?: boolean;
 };
 
-export function FilePreview({ name, mimeType, previewUrl, downloadUrl }: FilePreviewProps) {
+export function FilePreview({ name, mimeType, previewUrl, downloadUrl, unavailable = false }: FilePreviewProps) {
   const [zoom, setZoom] = useState(1);
   const lowercaseName = name.toLowerCase();
   const isImage =
@@ -21,7 +22,15 @@ export function FilePreview({ name, mimeType, previewUrl, downloadUrl }: FilePre
 
   return (
     <article className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-      {isImage && (
+      {unavailable ? (
+        <div role="status" className="grid min-h-32 place-items-center bg-amber-50 px-4 py-6 text-center text-sm text-amber-900">
+          <div>
+            <FileText size={28} className="mx-auto" />
+            <p className="mt-2 font-semibold">This file is missing from storage.</p>
+            <p className="mt-1 text-xs">Edit the client record and upload the file again.</p>
+          </div>
+        </div>
+      ) : isImage && (
         <div className="relative bg-slate-50">
           <div className="max-h-[min(65svh,420px)] overflow-auto">
             <div
@@ -51,7 +60,7 @@ export function FilePreview({ name, mimeType, previewUrl, downloadUrl }: FilePre
           </div>
         </div>
       )}
-      {isPdf && (
+      {!unavailable && isPdf && (
         <iframe
           src={previewUrl}
           title={`PDF preview: ${name}`}
@@ -59,7 +68,7 @@ export function FilePreview({ name, mimeType, previewUrl, downloadUrl }: FilePre
           className="h-[420px] w-full bg-slate-50"
         />
       )}
-      {!isImage && !isPdf && (
+      {!unavailable && !isImage && !isPdf && (
         <div className="grid h-32 place-items-center bg-slate-50 text-slate-400">
           <div className="text-center">
             <FileText size={28} className="mx-auto" />
@@ -70,12 +79,16 @@ export function FilePreview({ name, mimeType, previewUrl, downloadUrl }: FilePre
       <div className="flex items-center gap-3 border-t px-4 py-3">
         <FileText size={18} className="shrink-0 text-[#26744d]" />
         <p className="min-w-0 flex-1 truncate text-sm font-semibold" title={name}>{name}</p>
-        <a href={previewUrl} target="_blank" rel="noreferrer" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label={`Open ${name}`}>
-          <ExternalLink size={17} />
-        </a>
-        <a href={downloadUrl} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label={`Download ${name}`}>
-          <Download size={17} />
-        </a>
+        {!unavailable && (
+          <>
+            <a href={previewUrl} target="_blank" rel="noreferrer" className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label={`Open ${name}`}>
+              <ExternalLink size={17} />
+            </a>
+            <a href={downloadUrl} className="rounded-lg p-2 text-slate-500 hover:bg-slate-100" aria-label={`Download ${name}`}>
+              <Download size={17} />
+            </a>
+          </>
+        )}
       </div>
     </article>
   );

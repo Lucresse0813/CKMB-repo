@@ -1,10 +1,12 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { DashboardShell } from "@/components/dashboard-shell";
 import { isAuthSessionStatus } from "@/lib/session-status";
 
 async function AuthenticatedDashboard({ children }: { children: React.ReactNode }) {
+  await connection();
   const supabase = await createServerSupabase();
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) redirect("/");

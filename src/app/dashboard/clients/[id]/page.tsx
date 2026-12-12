@@ -5,6 +5,7 @@ import { Pencil } from "lucide-react";
 import { FilePreview } from "@/components/file-preview";
 import Image from "next/image";
 import { getPublicAppUrl } from "@/lib/public-app-url";
+import { isMissingStorageObject } from "@/lib/storage-errors";
 
 export default async function ClientDetailsPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -24,19 +25,30 @@ export default async function ClientDetailsPage({ params }: { params: Promise<{ 
   if (activityError) throw activityError;
 
   let profileUrl = "";
+  let profileFileMissing = false;
   if (client.profile_url) {
     const { data, error } = await supabase.storage.from("client-files").createSignedUrl(client.profile_url, 3600);
-    if (error) throw error;
-    profileUrl = data?.signedUrl || "";
+    if (error) {
+      if (!isMissingStorageObject(error)) throw error;
+      profileFileMissing = true;
+    } else {
+      profileUrl = data.signedUrl;
+    }
   }
   const documentLinks = await Promise.all((documents || []).map(async (document) => {
     const [{ data: preview, error: previewError }, { data: download, error: downloadError }] = await Promise.all([
       supabase.storage.from("client-files").createSignedUrl(document.file_path, 3600),
       supabase.storage.from("client-files").createSignedUrl(document.file_path, 3600, { download: document.name }),
     ]);
-    if (previewError) throw previewError;
-    if (downloadError) throw downloadError;
-    return { ...document, previewUrl: preview.signedUrl, downloadUrl: download.signedUrl };
+    if (previewError && !isMissingStorageObject(previewError)) throw previewError;
+    if (downloadError && !isMissingStorageObject(downloadError)) throw downloadError;
+    const unavailable = Boolean(previewError || downloadError);
+    return {
+      ...document,
+      previewUrl: previewError ? "" : preview.signedUrl,
+      downloadUrl: downloadError ? "" : download.signedUrl,
+      unavailable,
+    };
   }));
 
   return (
@@ -45,10 +57,11 @@ export default async function ClientDetailsPage({ params }: { params: Promise<{ 
       <div className="grid gap-6 xl:grid-cols-[320px_1fr]">
         <section className="rounded-2xl border border-slate-200/70 bg-white p-6">
           <div className="mx-auto grid h-40 w-40 place-items-center overflow-hidden rounded-2xl bg-slate-50 text-4xl font-bold text-[#26744d]">{profileUrl ? <Image src={profileUrl} alt={client.full_name} width={160} height={160} unoptimized className="h-full w-full object-contain" /> : client.full_name.charAt(0)}</div>
+          {profileFileMissing && <p role="status" className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">The saved profile photo is missing from storage. Edit this profile and upload the photo again.</p>}
           <dl className="mt-6 space-y-4 text-sm"><div><dt className="text-xs font-semibold uppercase text-slate-400">Full Name</dt><dd className="mt-1 font-semibold">{client.full_name}</dd></div><div><dt className="text-xs font-semibold uppercase text-slate-400">Contact Number</dt><dd className="mt-1 font-semibold">{client.contact_number}</dd></div><div><dt className="text-xs font-semibold uppercase text-slate-400">Gender</dt><dd className="mt-1 font-semibold">{client.gender}</dd></div><div><dt className="text-xs font-semibold uppercase text-slate-400">Address</dt><dd className="mt-1 font-semibold">{client.address}</dd></div><div><dt className="text-xs font-semibold uppercase text-slate-400">Type of Forest Product</dt><dd className="mt-1 font-semibold">{client.forest_product_type || "Not recorded"}</dd></div><div><dt className="text-xs font-semibold uppercase text-slate-400">Total Board Feet</dt><dd className="mt-1 font-semibold">{client.total_board_feet == null ? "Not recorded" : `${Number(client.total_board_feet).toLocaleString()} board ft`}</dd></div><div><dt className="text-xs font-semibold uppercase text-slate-400">Approved By</dt><dd className="mt-1 font-semibold">{client.approved_by_name}</dd></div><div><dt className="text-xs font-semibold uppercase text-slate-400">Created By (account)</dt><dd className="mt-1 break-all font-semibold">{client.registered_by}</dd></div><div><dt className="text-xs font-semibold uppercase text-slate-400">Last Modified By (account)</dt><dd className="mt-1 break-all font-semibold">{client.last_modified_by || client.registered_by}</dd></div><div><dt className="text-xs font-semibold uppercase text-slate-400">Last Updated</dt><dd className="mt-1 font-semibold">{new Date(client.updated_at).toLocaleString()}</dd></div><div><dt className="text-xs font-semibold uppercase text-slate-400">Registration Date</dt><dd className="mt-1 font-semibold">{new Date(client.created_at).toLocaleDateString()}</dd></div></dl>
         </section>
         <div className="space-y-6">
-          <section className="rounded-2xl border border-slate-200/70 bg-white p-6"><h2 className="mb-5 text-lg font-bold">Uploaded Documents</h2>{documentLinks.length === 0 ? <p className="grid h-32 place-items-center rounded-xl border border-dashed text-sm text-slate-500">No documents uploaded</p> : <div className="grid gap-4 sm:grid-cols-2">{documentLinks.map((document) => <FilePreview key={document.id} name={document.name} mimeType={document.mime_type} previewUrl={document.previewUrl} downloadUrl={document.downloadUrl} />)}</div>}</section>
+          <section className="rounded-2xl border border-slate-200/70 bg-white p-6"><h2 className="mb-5 text-lg font-bold">Uploaded Documents</h2>{documentLinks.length === 0 ? <p className="grid h-32 place-items-center rounded-xl border border-dashed text-sm text-slate-500">No documents uploaded</p> : <div className="grid gap-4 sm:grid-cols-2">{documentLinks.map((document) => <FilePreview key={document.id} name={document.name} mimeType={document.mime_type} previewUrl={document.previewUrl} downloadUrl={document.downloadUrl} unavailable={document.unavailable} />)}</div>}</section>
           <section className="rounded-2xl border border-slate-200/70 bg-white p-6"><h2 className="mb-5 text-lg font-bold">QR Code</h2>{token ? <QRManager clientId={id} token={token.token} name={client.full_name} initialActive={token.active} initialExpiresAt={token.expires_at} appUrl={getPublicAppUrl()} /> : <p className="text-sm text-slate-500">No QR code is assigned.</p>}</section>
           <section className="rounded-2xl border border-slate-200/70 bg-white p-6"><h2 className="mb-4 text-lg font-bold">Administrator Activity</h2>{activity?.length ? <ol className="space-y-3">{activity.map((entry) => <li key={entry.id} className="flex flex-col gap-1 border-l-2 border-emerald-200 pl-3 sm:flex-row sm:items-center sm:justify-between"><span className="text-sm font-semibold">{entry.action.replace(/_/g, " ")} · {entry.actor_name || entry.actor_id}</span><time className="text-xs text-slate-500">{new Date(entry.created_at).toLocaleString()}</time></li>)}</ol> : <p className="text-sm text-slate-500">No activity recorded yet.</p>}</section>
         </div>
