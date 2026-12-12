@@ -33,7 +33,7 @@ export default async function CheckpointPage() {
   return (
     <main className="min-h-screen bg-[#f3f6f4] px-4 py-6 sm:px-6 lg:px-10">
       <div className="mx-auto max-w-3xl">
-        <header className="mb-6 flex items-center justify-between gap-4 rounded-2xl bg-[#174d35] p-5 text-white sm:p-6">
+        <header className="mb-6 flex flex-col items-stretch justify-between gap-4 rounded-2xl bg-[#174d35] p-5 text-white sm:flex-row sm:items-center sm:p-6">
           <div>
             <p className="text-xs font-semibold uppercase tracking-[.2em] text-emerald-100/70">DENR CENRO Kiamba</p>
             <h1 className="mt-1 text-2xl font-bold">Checkpoint QR Scanner</h1>
@@ -41,7 +41,7 @@ export default async function CheckpointPage() {
               Signed in as {profile.full_name || user.email || "Checkpoint personnel"}
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 items-center justify-end gap-2">
             {profile.role === "admin" && (
               <Link href="/dashboard" className="rounded-lg bg-white/10 px-3 py-2 text-sm font-semibold hover:bg-white/20">
                 Admin portal
