@@ -265,8 +265,8 @@ export function CheckpointScanner({
               </button>
             </div>
             {result.client_details && (
-              <section className="mt-4 rounded-xl border border-emerald-200 bg-white p-4">
-                <h3 className="mb-3 text-sm font-bold text-slate-800">Client information shared by this QR code</h3>
+              <section className="mt-4 rounded-xl border border-emerald-200 bg-white p-4 text-black">
+                <h3 className="mb-3 text-sm font-bold text-black">Client information shared by this QR code</h3>
                 <div className="flex items-start gap-4">
                   <div className="grid h-20 w-20 shrink-0 place-items-center overflow-hidden rounded-xl bg-emerald-50 text-[#26744d]">
                     {result.client_details.profile_image_url && !profileImageUnavailable ? (
@@ -288,15 +288,15 @@ export function CheckpointScanner({
                   </div>
                   <dl className="grid min-w-0 flex-1 gap-x-5 gap-y-3 text-sm sm:grid-cols-2">
                     <div className="sm:col-span-2">
-                      <dt className="text-xs font-semibold uppercase text-slate-400">Full Name</dt>
+                      <dt className="text-xs font-semibold uppercase text-black">Full Name</dt>
                       <dd className="mt-1 font-semibold">{result.client_details.full_name}</dd>
                     </div>
-                    {result.client_details.contact_number && <div><dt className="text-xs font-semibold uppercase text-slate-400">Contact Number</dt><dd className="mt-1">{result.client_details.contact_number}</dd></div>}
-                    {result.client_details.gender && <div><dt className="text-xs font-semibold uppercase text-slate-400">Gender</dt><dd className="mt-1">{result.client_details.gender}</dd></div>}
-                    {result.client_details.address && <div className="sm:col-span-2"><dt className="text-xs font-semibold uppercase text-slate-400">Address</dt><dd className="mt-1 break-words">{result.client_details.address}</dd></div>}
-                    {result.client_details.forest_product_type && <div><dt className="text-xs font-semibold uppercase text-slate-400">Forest Product</dt><dd className="mt-1">{result.client_details.forest_product_type}</dd></div>}
-                    {result.client_details.total_board_feet !== null && <div><dt className="text-xs font-semibold uppercase text-slate-400">Total Board Feet</dt><dd className="mt-1">{Number(result.client_details.total_board_feet).toLocaleString()} board ft</dd></div>}
-                    {result.client_details.approved_by_name && <div><dt className="text-xs font-semibold uppercase text-slate-400">Approved By</dt><dd className="mt-1">{result.client_details.approved_by_name}</dd></div>}
+                    {result.client_details.contact_number && <div><dt className="text-xs font-semibold uppercase text-black">Contact Number</dt><dd className="mt-1">{result.client_details.contact_number}</dd></div>}
+                    {result.client_details.gender && <div><dt className="text-xs font-semibold uppercase text-black">Gender</dt><dd className="mt-1">{result.client_details.gender}</dd></div>}
+                    {result.client_details.address && <div className="sm:col-span-2"><dt className="text-xs font-semibold uppercase text-black">Address</dt><dd className="mt-1 break-words">{result.client_details.address}</dd></div>}
+                    {result.client_details.forest_product_type && <div><dt className="text-xs font-semibold uppercase text-black">Forest Product</dt><dd className="mt-1">{result.client_details.forest_product_type}</dd></div>}
+                    {result.client_details.total_board_feet !== null && <div><dt className="text-xs font-semibold uppercase text-black">Total Board Feet</dt><dd className="mt-1">{Number(result.client_details.total_board_feet).toLocaleString()} board ft</dd></div>}
+                    {result.client_details.approved_by_name && <div><dt className="text-xs font-semibold uppercase text-black">Approved By</dt><dd className="mt-1">{result.client_details.approved_by_name}</dd></div>}
                   </dl>
                 </div>
               </section>
