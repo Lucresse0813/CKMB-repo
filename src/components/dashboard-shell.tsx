@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { LayoutDashboard, Users, UserPlus, QrCode, Settings, LogOut, Menu, X } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
 
 const nav = [
@@ -18,6 +18,29 @@ export function DashboardShell({ children, email }: { children: React.ReactNode;
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [realtimeUnavailable, setRealtimeUnavailable] = useState(false);
+
+  useEffect(() => {
+    const supabase = createBrowserSupabase();
+    let refreshTimer: number | undefined;
+    const refresh = () => {
+      window.clearTimeout(refreshTimer);
+      refreshTimer = window.setTimeout(() => router.refresh(), 150);
+    };
+    const channel = supabase
+      .channel("admin-shared-records")
+      .on("postgres_changes", { event: "*", schema: "public", table: "clients" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "client_documents" }, refresh)
+      .on("postgres_changes", { event: "*", schema: "public", table: "qr_tokens" }, refresh)
+      .subscribe((status) => {
+        setRealtimeUnavailable(status === "CHANNEL_ERROR" || status === "TIMED_OUT");
+      });
+
+    return () => {
+      window.clearTimeout(refreshTimer);
+      void supabase.removeChannel(channel);
+    };
+  }, [router]);
 
   async function logout() {
     await createBrowserSupabase().auth.signOut();
@@ -50,6 +73,7 @@ export function DashboardShell({ children, email }: { children: React.ReactNode;
         <header className="sticky top-0 z-20 flex h-20 items-center border-b border-slate-200/70 bg-white/90 px-5 backdrop-blur lg:px-8">
           <button onClick={() => setOpen(true)} className="mr-3 rounded-lg border p-2 lg:hidden"><Menu size={20} /></button>
           <div><p className="text-xs font-semibold uppercase tracking-[.18em] text-[#26744d]">Administrative Portal</p><p className="mt-1 font-bold">DENR CENRO Kiamba</p></div>
+          {realtimeUnavailable && <button type="button" onClick={() => router.refresh()} className="ml-auto rounded-lg bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-800" role="status">Live updates unavailable · Refresh</button>}
         </header>
         <main className="p-5 lg:p-8">{children}</main>
       </div>

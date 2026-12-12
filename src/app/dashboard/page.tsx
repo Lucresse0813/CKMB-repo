@@ -1,7 +1,8 @@
 import Link from "next/link";
 import Image from "next/image";
-import { CalendarDays, Mars, Plus, QrCode, Users, Venus } from "lucide-react";
+import { Plus, Users } from "lucide-react";
 import { DashboardDateFilter } from "@/components/dashboard-date-filter";
+import { KpiCarousel } from "@/components/kpi-carousel";
 import { createServerSupabase } from "@/lib/supabase/server";
 
 type DatePeriod = "daily" | "monthly" | "yearly";
@@ -90,15 +91,15 @@ export default async function DashboardPage({
     ...client,
     profileImageUrl: client.profile_url ? profileUrls.get(client.profile_url) : undefined,
   }));
-  const cards = [
-    { label: "Total Registered", value: dashboard.total_clients, icon: Users, tone: "bg-emerald-50 text-emerald-700" },
-    { label: "Male Clients", value: dashboard.male_clients, icon: Mars, tone: "bg-blue-50 text-blue-700" },
-    { label: "Female Clients", value: dashboard.female_clients, icon: Venus, tone: "bg-pink-50 text-pink-700" },
-    { label: "Generated QR Codes", value: dashboard.qr_codes, icon: QrCode, tone: "bg-amber-50 text-amber-700" },
-    { label: "Registered Today", value: dashboard.today_count, icon: CalendarDays, tone: "bg-violet-50 text-violet-700" },
-    { label: "Registered This Month", value: dashboard.month_count, icon: CalendarDays, tone: "bg-cyan-50 text-cyan-700" },
-    { label: "Registered This Year", value: dashboard.year_count, icon: CalendarDays, tone: "bg-orange-50 text-orange-700" },
-    { label: "Selected Period", value: dashboard.selected_count, icon: CalendarDays, tone: "bg-teal-50 text-teal-700" },
+  const metrics = [
+    { label: "Total Registered", value: dashboard.total_clients, icon: "users" as const, tone: "bg-emerald-50 text-emerald-700" },
+    { label: "Male Clients", value: dashboard.male_clients, icon: "male" as const, tone: "bg-blue-50 text-blue-700" },
+    { label: "Female Clients", value: dashboard.female_clients, icon: "female" as const, tone: "bg-pink-50 text-pink-700" },
+    { label: "Generated QR Codes", value: dashboard.qr_codes, icon: "qr" as const, tone: "bg-amber-50 text-amber-700" },
+    { label: "Registered Today", value: dashboard.today_count, icon: "calendar" as const, tone: "bg-violet-50 text-violet-700" },
+    { label: "Registered This Month", value: dashboard.month_count, icon: "calendar" as const, tone: "bg-cyan-50 text-cyan-700" },
+    { label: "Registered This Year", value: dashboard.year_count, icon: "calendar" as const, tone: "bg-orange-50 text-orange-700" },
+    { label: "Selected Period", value: dashboard.selected_count, icon: "calendar" as const, tone: "bg-teal-50 text-teal-700" },
   ];
 
   return (
@@ -107,12 +108,7 @@ export default async function DashboardPage({
         <div><p className="text-sm font-semibold text-[#26744d]">Overview</p><h1 className="mt-1 text-3xl font-bold">Dashboard</h1></div>
         <Link href="/dashboard/clients/new" className="flex h-11 shrink-0 items-center gap-2 rounded-xl bg-[#26744d] px-4 text-sm font-bold text-white transition-colors hover:bg-[#1d6040]"><Plus size={18} />Add New Client</Link>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {cards.map((card) => {
-          const Icon = card.icon;
-          return <div key={card.label} className="rounded-2xl border border-slate-200/70 bg-white p-5"><div className={`grid h-11 w-11 place-items-center rounded-xl ${card.tone}`}><Icon size={21} /></div><p className="mt-5 text-3xl font-bold">{card.value}</p><p className="mt-1 text-sm text-slate-500">{card.label}</p></div>;
-        })}
-      </div>
+      <KpiCarousel metrics={metrics} />
       <section className="mt-6 overflow-hidden rounded-2xl border border-slate-200/70 bg-white">
         <div className="flex flex-col gap-4 border-b px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex items-center justify-between gap-4">

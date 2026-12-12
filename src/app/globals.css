@@ -25,6 +25,43 @@ body {
   font-family: var(--font-geist-sans), Arial, Helvetica, sans-serif;
 }
 
+.loader-sprout {
+  transform-origin: 122px 126px;
+  animation: loader-grow 1.8s ease-in-out infinite alternate;
+}
+
+.loader-leaf {
+  transform-origin: 128px 103px;
+  animation: loader-sway 2.4s ease-in-out infinite alternate;
+}
+
+.loader-seed {
+  animation: loader-seed 2.2s ease-in-out infinite;
+}
+
+@keyframes loader-grow {
+  from { transform: scaleY(0.65); }
+  to { transform: scaleY(1); }
+}
+
+@keyframes loader-sway {
+  from { transform: rotate(-4deg); }
+  to { transform: rotate(5deg); }
+}
+
+@keyframes loader-seed {
+  0%, 35% { opacity: 0.35; transform: translateY(3px); }
+  70%, 100% { opacity: 1; transform: translateY(0); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .loader-sprout,
+  .loader-leaf,
+  .loader-seed {
+    animation: none;
+  }
+}
+
 button,
 a,
 input,

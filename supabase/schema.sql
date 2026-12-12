@@ -18,6 +18,7 @@ create table if not exists public.clients (
   total_board_feet numeric(14, 2),
   registered_by uuid not null references auth.users(id),
   approved_by_name text not null,
+  last_modified_by uuid not null references auth.users(id),
   share_contact boolean not null default false,
   share_gender boolean not null default false,
   share_address boolean not null default false,
@@ -28,6 +29,8 @@ create table if not exists public.clients (
 
 create index if not exists clients_owner_created_at_idx
   on public.clients(owner_id, created_at desc);
+create index if not exists clients_created_at_idx
+  on public.clients(created_at desc);
 
 create table if not exists public.qr_tokens (
   id uuid primary key default gen_random_uuid(),
@@ -52,6 +55,23 @@ create table if not exists public.client_documents (
   created_at timestamptz not null default now()
 );
 
+create index if not exists client_documents_client_created_idx
+  on public.client_documents(client_id, created_at desc);
+
+create table if not exists public.client_activity_log (
+  id uuid primary key default gen_random_uuid(),
+  client_id uuid not null,
+  actor_id uuid not null references auth.users(id),
+  actor_name text not null,
+  action text not null check (action in ('CLIENT_CREATED', 'CLIENT_UPDATED', 'CLIENT_DELETED')),
+  before_data jsonb,
+  after_data jsonb,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists client_activity_log_client_created_idx
+  on public.client_activity_log(client_id, created_at desc);
+
 create table if not exists public.account_registration_state (
   singleton boolean primary key default true check (singleton),
   registered_count integer not null check (registered_count >= 0)
@@ -66,9 +86,17 @@ as $$
 declare
   v_account_name text;
 begin
+  if auth.uid() is null then
+    raise exception 'An authenticated administrator is required';
+  end if;
+
   if tg_op = 'UPDATE' then
+    new.owner_id := old.owner_id;
     new.registered_by := old.registered_by;
     new.approved_by_name := old.approved_by_name;
+    new.created_at := old.created_at;
+    new.last_modified_by := auth.uid();
+    new.updated_at := now();
 
     if new.forest_product_type is distinct from old.forest_product_type
       or new.total_board_feet is distinct from old.total_board_feet then
@@ -100,8 +128,12 @@ begin
       raise exception 'Could not identify the registering account';
     end if;
 
+    new.owner_id := auth.uid();
     new.registered_by := auth.uid();
     new.approved_by_name := v_account_name;
+    new.last_modified_by := auth.uid();
+    new.created_at := now();
+    new.updated_at := now();
 
     if new.forest_product_type is null or btrim(new.forest_product_type) = '' then
       raise exception 'Type of forest product is required';
@@ -119,6 +151,65 @@ drop trigger if exists clients_set_registration_details on public.clients;
 create trigger clients_set_registration_details
 before insert or update on public.clients
 for each row execute function public.set_client_registration_details();
+
+create or replace function public.record_client_activity()
+returns trigger
+language plpgsql
+security definer
+set search_path = public, pg_temp
+as $$
+declare
+  v_actor_name text;
+  v_client_id uuid;
+begin
+  if auth.uid() is null then
+    raise exception 'An authenticated administrator is required';
+  end if;
+
+  select coalesce(
+    nullif(btrim(p.full_name), ''),
+    nullif(btrim(u.raw_user_meta_data ->> 'full_name'), ''),
+    nullif(btrim(u.email), ''),
+    nullif(btrim(u.phone), ''),
+    'Account'
+  )
+  into v_actor_name
+  from auth.users u
+  left join public.profiles p on p.id = u.id
+  where u.id = auth.uid();
+
+  if tg_op = 'DELETE' then
+    v_client_id := old.id;
+  else
+    v_client_id := new.id;
+  end if;
+
+  insert into public.client_activity_log (
+    client_id, actor_id, actor_name, action, before_data, after_data
+  ) values (
+    v_client_id,
+    auth.uid(),
+    coalesce(v_actor_name, 'Account'),
+    case tg_op
+      when 'INSERT' then 'CLIENT_CREATED'
+      when 'UPDATE' then 'CLIENT_UPDATED'
+      else 'CLIENT_DELETED'
+    end,
+    case when tg_op in ('UPDATE', 'DELETE') then to_jsonb(old) else null end,
+    case when tg_op in ('INSERT', 'UPDATE') then to_jsonb(new) else null end
+  );
+
+  if tg_op = 'DELETE' then
+    return old;
+  end if;
+  return new;
+end;
+$$;
+
+drop trigger if exists clients_record_activity on public.clients;
+create trigger clients_record_activity
+after insert or update or delete on public.clients
+for each row execute function public.record_client_activity();
 
 alter table public.account_registration_state enable row level security;
 revoke all on table public.account_registration_state from public, anon, authenticated;
@@ -189,30 +280,34 @@ alter table public.profiles enable row level security;
 alter table public.clients enable row level security;
 alter table public.qr_tokens enable row level security;
 alter table public.client_documents enable row level security;
+alter table public.client_activity_log enable row level security;
 
 create policy "Users can view own profile" on public.profiles for select using (auth.uid() = id);
 create policy "Users can insert own profile" on public.profiles for insert with check (auth.uid() = id);
 create policy "Users can update own profile" on public.profiles for update using (auth.uid() = id);
 
-create policy "Users can view own clients" on public.clients for select using (auth.uid() = owner_id);
-create policy "Users can insert own clients" on public.clients for insert with check (auth.uid() = owner_id);
-create policy "Users can update own clients" on public.clients for update using (auth.uid() = owner_id);
-create policy "Users can delete own clients" on public.clients for delete using (auth.uid() = owner_id);
+create policy "Authenticated admins can view shared clients" on public.clients for select to authenticated using (auth.uid() is not null);
+create policy "Authenticated admins can insert shared clients" on public.clients for insert to authenticated with check (auth.uid() is not null);
+create policy "Authenticated admins can update shared clients" on public.clients for update to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "Authenticated admins can delete shared clients" on public.clients for delete to authenticated using (auth.uid() is not null);
 
-create policy "Users can view own qr tokens" on public.qr_tokens for select using (auth.uid() = (select owner_id from public.clients where id = client_id));
-create policy "Users can insert own qr tokens" on public.qr_tokens for insert with check (auth.uid() = (select owner_id from public.clients where id = client_id));
-create policy "Users can update own qr tokens" on public.qr_tokens for update using (auth.uid() = (select owner_id from public.clients where id = client_id));
-create policy "Users can delete own qr tokens" on public.qr_tokens for delete using (auth.uid() = (select owner_id from public.clients where id = client_id));
+create policy "Authenticated admins can view shared QR tokens" on public.qr_tokens for select to authenticated using (auth.uid() is not null);
+create policy "Authenticated admins can insert shared QR tokens" on public.qr_tokens for insert to authenticated with check (auth.uid() is not null);
+create policy "Authenticated admins can update shared QR tokens" on public.qr_tokens for update to authenticated using (auth.uid() is not null) with check (auth.uid() is not null);
+create policy "Authenticated admins can delete shared QR tokens" on public.qr_tokens for delete to authenticated using (auth.uid() is not null);
 
-create policy "Users can view own documents" on public.client_documents for select using (auth.uid() = owner_id);
-create policy "Users can insert own documents" on public.client_documents for insert with check (auth.uid() = owner_id);
-create policy "Users can delete own documents" on public.client_documents for delete using (auth.uid() = owner_id);
+create policy "Authenticated admins can view shared documents" on public.client_documents for select to authenticated using (auth.uid() is not null);
+create policy "Authenticated admins can insert shared documents" on public.client_documents for insert to authenticated with check (auth.uid() is not null);
+create policy "Authenticated admins can delete shared documents" on public.client_documents for delete to authenticated using (auth.uid() is not null);
+create policy "Authenticated admins can view client activity" on public.client_activity_log for select to authenticated using (auth.uid() is not null);
 
 grant usage on schema public to anon, authenticated;
 grant select, insert, update on public.profiles to authenticated;
 grant select, insert, update, delete on public.clients to authenticated;
 grant select, insert, update, delete on public.qr_tokens to authenticated;
 grant select, insert, delete on public.client_documents to authenticated;
+revoke all on table public.client_activity_log from public, anon, authenticated;
+grant select on public.client_activity_log to authenticated;
 
 create or replace function public.get_dashboard_data(
   p_period text default 'daily',
@@ -285,22 +380,18 @@ begin
     count(*) filter (where c.created_at >= v_year_start and c.created_at < v_next_year_start),
     count(*) filter (where c.created_at >= v_selected_start and c.created_at < v_selected_end)
   into v_total, v_male, v_female, v_today_count, v_month_count, v_year_count, v_selected_count
-  from public.clients c
-  where c.owner_id = v_user_id;
+  from public.clients c;
 
   select count(*)
   into v_qr_count
-  from public.qr_tokens q
-  join public.clients c on c.id = q.client_id
-  where c.owner_id = v_user_id;
+  from public.qr_tokens q;
 
   select coalesce(jsonb_agg(to_jsonb(recent)), '[]'::jsonb)
   into v_recent_clients
   from (
     select c.id, c.full_name, c.contact_number, c.gender, c.profile_url, c.created_at
     from public.clients c
-    where c.owner_id = v_user_id
-      and c.created_at >= v_selected_start
+    where c.created_at >= v_selected_start
       and c.created_at < v_selected_end
     order by c.created_at desc
     limit 6
@@ -356,9 +447,70 @@ insert into storage.buckets (id, name, public)
 values ('client-files', 'client-files', false)
 on conflict (id) do nothing;
 
-create policy "Users manage own client files" on storage.objects
-for all using (bucket_id = 'client-files' and auth.uid()::text = (storage.foldername(name))[1])
-with check (bucket_id = 'client-files' and auth.uid()::text = (storage.foldername(name))[1]);
+drop policy if exists "Users manage own client files" on storage.objects;
+create policy "Authenticated admins can read shared client files"
+  on storage.objects for select to authenticated
+  using (
+    bucket_id = 'client-files'
+    and auth.uid() is not null
+    and exists (
+      select 1
+      from public.clients c
+      where c.profile_url = name
+         or exists (
+           select 1
+           from public.client_documents d
+           where d.client_id = c.id and d.file_path = name
+         )
+    )
+  );
+create policy "Authenticated admins can upload shared client files"
+  on storage.objects for insert to authenticated
+  with check (
+    bucket_id = 'client-files'
+    and auth.uid() is not null
+    and (storage.foldername(name))[1] = 'clients'
+    and exists (
+      select 1 from public.clients c
+      where c.id::text = (storage.foldername(name))[2]
+    )
+  );
+create policy "Authenticated admins can update shared client files"
+  on storage.objects for update to authenticated
+  using (
+    bucket_id = 'client-files'
+    and auth.uid() is not null
+    and (storage.foldername(name))[1] = 'clients'
+    and exists (
+      select 1 from public.clients c
+      where c.id::text = (storage.foldername(name))[2]
+    )
+  )
+  with check (
+    bucket_id = 'client-files'
+    and auth.uid() is not null
+    and (storage.foldername(name))[1] = 'clients'
+    and exists (
+      select 1 from public.clients c
+      where c.id::text = (storage.foldername(name))[2]
+    )
+  );
+create policy "Authenticated admins can delete shared client files"
+  on storage.objects for delete to authenticated
+  using (
+    bucket_id = 'client-files'
+    and auth.uid() is not null
+    and exists (
+      select 1
+      from public.clients c
+      where c.profile_url = name
+         or exists (
+           select 1
+           from public.client_documents d
+           where d.client_id = c.id and d.file_path = name
+         )
+    )
+  );
 
 create or replace function public.get_public_client(p_token text)
 returns jsonb
@@ -389,3 +541,28 @@ as $$
 $$;
 
 grant execute on function public.get_public_client(text) to anon, authenticated;
+
+do $$
+begin
+  if exists (select 1 from pg_publication where pubname = 'supabase_realtime') then
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'clients'
+    ) then
+      execute 'alter publication supabase_realtime add table public.clients';
+    end if;
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'client_documents'
+    ) then
+      execute 'alter publication supabase_realtime add table public.client_documents';
+    end if;
+    if not exists (
+      select 1 from pg_publication_tables
+      where pubname = 'supabase_realtime' and schemaname = 'public' and tablename = 'qr_tokens'
+    ) then
+      execute 'alter publication supabase_realtime add table public.qr_tokens';
+    end if;
+  end if;
+end;
+$$;

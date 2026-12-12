@@ -26,7 +26,7 @@ export default async function ClientsPage({
   let request = supabase
     .from("clients")
     .select("id, full_name, contact_number, gender, address, profile_url, created_at", { count: "exact" })
-    .eq("owner_id", user.id);
+    .order("created_at", { ascending: sort === "oldest" });
   if (gender !== "All") request = request.eq("gender", gender);
   if (safeSearch) {
     request = request.or(
@@ -34,7 +34,6 @@ export default async function ClientsPage({
     );
   }
   const { data, count, error } = await request
-    .order("created_at", { ascending: sort === "oldest" })
     .order("id", { ascending: true })
     .range((page - 1) * PAGE_SIZE, page * PAGE_SIZE - 1);
   if (error) throw error;

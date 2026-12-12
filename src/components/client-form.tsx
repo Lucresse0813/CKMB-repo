@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import { ImagePlus, FileText, LoaderCircle, Trash2, Save } from "lucide-react";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
+import { CameraCapture } from "@/components/camera-capture";
 
 type InitialClient = {
   id?: string;
@@ -13,6 +14,7 @@ type InitialClient = {
   gender?: string;
   address?: string;
   profile_url?: string;
+  profile_preview_url?: string;
   forest_product_type?: string | null;
   total_board_feet?: number | string | null;
   share_contact?: boolean;
@@ -26,8 +28,29 @@ export function ClientForm({ initial }: { initial?: InitialClient }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [profileFile, setProfileFile] = useState<File | null>(null);
-  const [profilePreview, setProfilePreview] = useState(initial?.profile_url || "");
+  const [profilePreview, setProfilePreview] = useState(initial?.profile_preview_url || "");
+  const [profileRemoved, setProfileRemoved] = useState(false);
   const [documents, setDocuments] = useState<File[]>([]);
+
+  useEffect(() => {
+    return () => {
+      if (profilePreview.startsWith("blob:")) URL.revokeObjectURL(profilePreview);
+    };
+  }, [profilePreview]);
+
+  function chooseProfile(file: File) {
+    setProfileFile(file);
+    setProfileRemoved(false);
+    setProfilePreview(URL.createObjectURL(file));
+  }
+
+  function addDocuments(files: File[]) {
+    setDocuments((current) => [...current, ...files]);
+  }
+
+  function safeFileName(name: string) {
+    return name.replace(/[^\w.-]+/g, "-").replace(/^-+|-+$/g, "") || "upload";
+  }
 
   function randomToken() {
     const bytes = new Uint8Array(32);
@@ -55,7 +78,6 @@ export function ClientForm({ initial }: { initial?: InitialClient }) {
           throw new Error("Enter a valid total board feet value of zero or greater.");
         }
         const payload = {
-          owner_id: user.id,
           full_name: String(form.get("fullName")).trim(),
           contact_number: String(form.get("contactNumber")).trim(),
           gender: String(form.get("gender")),
@@ -72,27 +94,46 @@ export function ClientForm({ initial }: { initial?: InitialClient }) {
         let clientId = initial?.id;
         let profilePath = initial?.profile_url || null;
 
-        if (profileFile) {
-          profilePath = `${user.id}/profiles/${crypto.randomUUID()}-${profileFile.name}`;
-          const { error: uploadError } = await supabase.storage.from("client-files").upload(profilePath, profileFile, { upsert: true });
-          if (uploadError) throw uploadError;
-        }
-
-        const record = { ...payload, profile_url: profilePath };
         if (clientId) {
-          const { error: updateError } = await supabase.from("clients").update(record).eq("id", clientId).eq("owner_id", user.id);
+          const { error: updateError } = await supabase.from("clients").update(payload).eq("id", clientId);
           if (updateError) throw updateError;
         } else {
-          const { data: created, error: createError } = await supabase.from("clients").insert(record).select("id").single();
+          const { data: created, error: createError } = await supabase
+            .from("clients")
+            .insert({ ...payload, owner_id: user.id })
+            .select("id")
+            .single();
           if (createError) throw createError;
           clientId = created.id;
+        }
+
+        if (profileFile) {
+          profilePath = `clients/${clientId}/profiles/${crypto.randomUUID()}-${safeFileName(profileFile.name)}`;
+          const { error: uploadError } = await supabase.storage
+            .from("client-files")
+            .upload(profilePath, profileFile);
+          if (uploadError) throw uploadError;
+          const { error: profileError } = await supabase
+            .from("clients")
+            .update({ profile_url: profilePath })
+            .eq("id", clientId);
+          if (profileError) throw profileError;
+        } else if (profileRemoved && initial?.id) {
+          const { error: profileError } = await supabase
+            .from("clients")
+            .update({ profile_url: null })
+            .eq("id", clientId);
+          if (profileError) throw profileError;
+        }
+
+        if (!initial?.id) {
           const token = randomToken();
           const { error: tokenError } = await supabase.from("qr_tokens").insert({ client_id: clientId, token, active: true });
           if (tokenError) throw tokenError;
         }
 
         const documentRecords = await Promise.all(documents.map(async (file) => {
-          const path = `${user.id}/${clientId}/documents/${crypto.randomUUID()}-${file.name}`;
+          const path = `clients/${clientId}/documents/${crypto.randomUUID()}-${safeFileName(file.name)}`;
           const { error: uploadError } = await supabase.storage.from("client-files").upload(path, file);
           if (uploadError) throw uploadError;
           return {
@@ -150,14 +191,23 @@ export function ClientForm({ initial }: { initial?: InitialClient }) {
       </section>
       <section className="rounded-2xl border border-slate-200/70 bg-white p-5 lg:p-7">
         <h2 className="mb-5 text-lg font-bold">Client Photo</h2>
-        <div className="flex items-center gap-5">
+        <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
           <div className="grid h-28 w-28 shrink-0 place-items-center overflow-hidden rounded-2xl border border-dashed border-slate-300 bg-slate-50 text-slate-400">{profilePreview ? <Image src={profilePreview} alt="Profile preview" width={112} height={112} unoptimized className="h-full w-full object-cover" /> : <ImagePlus />}</div>
-          <div><label className="inline-flex cursor-pointer items-center rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold hover:bg-slate-50"><ImagePlus size={17} className="mr-2" />Choose Photo<input type="file" accept="image/jpeg,image/png" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (!file) return; setProfileFile(file); setProfilePreview(URL.createObjectURL(file)); }} /></label>{profilePreview && <button type="button" onClick={() => { setProfileFile(null); setProfilePreview(""); }} className="ml-2 text-sm font-bold text-red-600">Remove</button>}<p className="mt-2 text-xs text-slate-500">JPG or PNG</p></div>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold hover:bg-slate-50"><ImagePlus size={17} className="mr-2" />Choose Photo<input type="file" accept="image/jpeg,image/png" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) chooseProfile(file); event.currentTarget.value = ""; }} /></label>
+            <CameraCapture label={profilePreview ? "Retake Photo" : "Take Photo"} facingMode="user" onCapture={chooseProfile} />
+            {profilePreview && <button type="button" onClick={() => { setProfileFile(null); setProfileRemoved(true); setProfilePreview(""); }} className="inline-flex min-h-11 items-center rounded-xl px-3 text-sm font-bold text-red-600 hover:bg-red-50">Remove</button>}
+            <p className="w-full text-xs text-slate-500">JPG or PNG. Captured photos can be reviewed before saving.</p>
+          </div>
         </div>
       </section>
       <section className="rounded-2xl border border-slate-200/70 bg-white p-5 lg:p-7">
         <h2 className="mb-5 text-lg font-bold">Documents</h2>
-        <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 text-sm font-semibold text-slate-600"><FileText className="mb-2 text-[#26744d]" />Upload JPG, PNG, or PDF<input type="file" multiple accept=".jpg,.jpeg,.png,.pdf" className="hidden" onChange={(event) => setDocuments(Array.from(event.target.files || []))} /></label>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 text-sm font-semibold text-slate-600 hover:bg-emerald-50/40"><FileText className="mb-2 text-[#26744d]" />Choose files<input type="file" multiple accept=".jpg,.jpeg,.png,.pdf" className="hidden" onChange={(event) => { addDocuments(Array.from(event.target.files || [])); event.currentTarget.value = ""; }} /></label>
+          <div className="flex min-h-24 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50"><CameraCapture label="Scan Document" facingMode="environment" onCapture={(file) => addDocuments([file])} /></div>
+        </div>
+        <p className="mt-2 text-xs text-slate-500">Scans are previewed before adding. Capture additional pages one at a time.</p>
         {documents.length > 0 && <div className="mt-4 space-y-2">{documents.map((file, index) => <div key={`${file.name}-${index}`} className="flex items-center rounded-xl border px-4 py-3 text-sm"><FileText size={17} className="mr-3 text-[#26744d]" /><span className="flex-1 truncate">{file.name}</span><button type="button" onClick={() => setDocuments((items) => items.filter((_, i) => i !== index))}><Trash2 size={16} className="text-red-500" /></button></div>)}</div>}
       </section>
       <section className="rounded-2xl border border-slate-200/70 bg-white p-5 lg:p-7">
@@ -166,7 +216,7 @@ export function ClientForm({ initial }: { initial?: InitialClient }) {
           {[["shareContact","Contact number",initial?.share_contact],["shareGender","Gender",initial?.share_gender],["shareAddress","Complete address",initial?.share_address],["documentsPublic","Uploaded documents",initial?.documents_public]].map(([name, label, checked]) => <label key={String(name)} className="flex items-center justify-between rounded-xl border px-4 py-3 text-sm font-semibold"><span>{String(label)}</span><input name={String(name)} type="checkbox" defaultChecked={Boolean(checked)} className="h-4 w-4 accent-[#26744d]" /></label>)}
         </div>
       </section>
-      <div className="flex justify-end gap-3"><button type="button" onClick={() => router.back()} className="h-12 rounded-xl border border-slate-200 px-5 text-sm font-bold transition-colors hover:bg-slate-50">Cancel</button><button type="reset" onClick={() => { setProfilePreview(initial?.profile_url || ""); setDocuments([]); }} className="h-12 rounded-xl border border-slate-200 px-5 text-sm font-bold transition-colors hover:bg-slate-50">Reset Form</button><button disabled={loading} className="flex h-12 items-center rounded-xl bg-[#26744d] px-5 text-sm font-bold text-white transition-colors hover:bg-[#1d6040] disabled:opacity-60">{loading ? <LoaderCircle size={17} className="mr-2 animate-spin" /> : <Save size={17} className="mr-2" />}{loading ? "Saving…" : "Save Client"}</button></div>
+      <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row"><button type="button" onClick={() => router.back()} className="h-12 rounded-xl border border-slate-200 px-5 text-sm font-bold transition-colors hover:bg-slate-50">Cancel</button><button type="reset" onClick={() => { setProfileFile(null); setProfileRemoved(false); setProfilePreview(initial?.profile_preview_url || ""); setDocuments([]); }} className="h-12 rounded-xl border border-slate-200 px-5 text-sm font-bold transition-colors hover:bg-slate-50">Reset Form</button><button disabled={loading} className="flex h-12 items-center justify-center rounded-xl bg-[#26744d] px-5 text-sm font-bold text-white transition-colors hover:bg-[#1d6040] disabled:opacity-60">{loading ? <LoaderCircle size={17} className="mr-2 animate-spin" /> : <Save size={17} className="mr-2" />}{loading ? "Saving…" : "Save Client"}</button></div>
     </form>
   );
 }

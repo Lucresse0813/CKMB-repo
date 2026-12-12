@@ -20,6 +20,12 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Supabase setup
+
+For a new Supabase project, apply `supabase/schema.sql`. For an existing project, apply the migrations in order, including `supabase/shared-admin-records-migration.sql` after the existing account-limit and QR-expiration migrations. This migration shares clients and related files across authenticated administrator accounts, adds the administrator activity log, updates row/storage security policies, and enables Supabase Realtime for client, document, and QR-token changes.
+
+The dashboard treats authenticated accounts as administrators, matching the existing account model. Keep administrator authentication enabled; the private `client-files` bucket only serves files associated with shared client records. Camera capture requires browser permission and a secure context (HTTPS, or localhost during development); file uploads remain available when camera access is unavailable.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

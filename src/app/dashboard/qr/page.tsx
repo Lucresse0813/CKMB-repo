@@ -10,7 +10,6 @@ export default async function QRPage() {
   const { data: clients, error: clientsError } = await supabase
     .from("clients")
     .select("id, full_name, created_at")
-    .eq("owner_id", user.id)
     .order("created_at", { ascending: false });
   if (clientsError) throw clientsError;
 

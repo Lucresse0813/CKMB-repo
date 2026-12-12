@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { createServerSupabase } from "@/lib/supabase/server";
 import { DashboardShell } from "@/components/dashboard-shell";
+import { ConservationLoader } from "@/components/conservation-loader";
 
 async function AuthenticatedDashboard({ children }: { children: React.ReactNode }) {
   const supabase = await createServerSupabase();
@@ -13,17 +14,7 @@ async function AuthenticatedDashboard({ children }: { children: React.ReactNode 
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   return (
     <Suspense
-      fallback={
-        <div className="min-h-screen animate-pulse bg-[#f3f6f4] p-8">
-          <div className="h-10 w-56 rounded-lg bg-slate-200" />
-          <div className="mt-8 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            {[0, 1, 2, 3].map((item) => (
-              <div key={item} className="h-32 rounded-2xl bg-white" />
-            ))}
-          </div>
-          <div className="mt-6 h-72 rounded-2xl bg-white" />
-        </div>
-      }
+      fallback={<ConservationLoader message="Loading the administrative portal" />}
     >
       <AuthenticatedDashboard>{children}</AuthenticatedDashboard>
     </Suspense>
