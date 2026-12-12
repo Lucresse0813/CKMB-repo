@@ -22,11 +22,30 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 
 ## Supabase setup
 
-For a new Supabase project, apply `supabase/schema.sql`. For an existing project, apply the migrations in order, including `supabase/shared-admin-records-migration.sql` after the existing account-limit and QR-expiration migrations. This migration shares clients and related files across authenticated administrator accounts, adds the administrator activity log, updates row/storage security policies, and enables Supabase Realtime for client, document, and QR-token changes.
+For a new Supabase project, apply `supabase/schema.sql`, then `supabase/shared-admin-records-migration.sql`, then `supabase/qr-checkpoint-scanning-migration.sql` before deploying the application. For an existing project, apply the existing account-limit and QR-expiration migrations, then `supabase/shared-admin-records-migration.sql`, and finally `supabase/qr-checkpoint-scanning-migration.sql`. The final migration removes the account cap, switches account creation to administrator invitations, assigns existing accounts the administrator role, and installs checkpoint roles, scan logs, notifications, role-based row/storage security, and fixed 24-hour session enforcement.
 
-The dashboard treats authenticated accounts as administrators, matching the existing account model. Keep administrator authentication enabled; the private `client-files` bucket only serves files associated with shared client records. Camera capture requires browser permission and a secure context (HTTPS, or localhost during development); file uploads remain available when camera access is unavailable.
+Existing accounts are promoted to administrators when the new migration runs. On a brand-new project with no existing administrator, first use Supabase Authentication to invite the initial administrator, then assign that invited account once in the SQL Editor:
 
-The client form supports front/rear camera selection for profile photos and rear-camera photo capture for documents. Camera previews preserve the stream's aspect ratio, and captures use the native video-frame dimensions without upscaling or resizing. Camera capture requires browser permission and a secure context (HTTPS, or localhost during development); existing photo and document uploads remain available when camera access is unavailable.
+```sql
+update public.profiles
+set role = 'admin', checkpoint_id = null
+where id = (
+  select id from auth.users
+  where email = 'admin@example.com'
+  order by created_at desc
+  limit 1
+);
+```
+
+Replace the example email with the invited administrator's address. After that bootstrap, invite and manage all other accounts in **Dashboard → Staff & Access**. Configure Supabase Auth email delivery and the allowed redirect URL for `/auth/callback`; invitation links open the password-setup page. The server requires `SUPABASE_SERVICE_ROLE_KEY` for administrator invitations and staff listing. Keep this key server-side and never prefix it with `NEXT_PUBLIC_`. Account registration through the public sign-in page is disabled, and only administrators can grant roles.
+
+The private `client-files` bucket continues to serve files associated with shared client records. Client profiles and documents remain administrator-only; checkpoint personnel receive only the minimal scan result. Checkpoint users must be assigned an active checkpoint. Successful, invalid, and immediately repeated scans are timestamped by the database; only successful scans notify administrators. Notifications use Supabase Realtime when enabled and are also loaded when the dashboard opens.
+
+Administrator and checkpoint accounts use persistent Supabase Auth cookies with a fixed 24-hour deadline measured from the server-side Auth session creation time; token refresh does not extend that deadline. Protected pages, APIs, and row-level security revalidate the deadline on the server. In **Dashboard → Staff & Access**, administrators can activate or deactivate accounts; deactivation immediately revokes the account's Auth sessions. Reactivated users must sign in again. An administrator cannot deactivate their own account, and the database prevents removal of the last active administrator.
+
+The checkpoint scanner uses the device's rear camera through `@zxing/browser`. Camera capture requires browser permission and a secure context (HTTPS, or localhost during development); use a current mobile browser. QR values are validated on the server against active, unexpired tokens—the QR itself does not contain client details.
+
+The client form supports front/rear camera selection for profile photos and rear-camera photo capture for documents. Camera previews preserve the stream's aspect ratio, and captures use the native video-frame dimensions without upscaling or resizing. Existing photo and document uploads remain available when camera access is unavailable.
 
 ## Learn More
 
