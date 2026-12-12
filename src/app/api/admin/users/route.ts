@@ -2,11 +2,11 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/server/require-admin";
 import { createAdminSupabase } from "@/lib/supabase/admin";
-import { getPublicAppUrl } from "@/lib/public-app-url";
 
 const createUserSchema = z.object({
   email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()),
   fullName: z.string().trim().min(2).max(120),
+  password: z.string().min(8).max(72),
   role: z.enum(["admin", "checkpoint"]),
   checkpointId: z.string().uuid().nullable().optional(),
 });
@@ -70,7 +70,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: parsed.error.issues[0]?.message || "Invalid account details." }, { status: 400 });
   }
 
-  const { email, fullName, role, checkpointId } = parsed.data;
+  const { email, fullName, password, role, checkpointId } = parsed.data;
   if (role === "checkpoint" && !checkpointId) {
     return NextResponse.json({ error: "Choose a checkpoint for checkpoint personnel." }, { status: 400 });
   }
@@ -93,17 +93,28 @@ export async function POST(request: Request) {
       }
     }
 
-    const appUrl = getPublicAppUrl() || new URL(request.url).origin;
-    const setupRedirect = new URL("/auth/callback", appUrl);
-    setupRedirect.searchParams.set("next", "/reset-password");
-    const { data, error: createError } = await admin.auth.admin.inviteUserByEmail(email, {
-      data: { full_name: fullName },
-      redirectTo: setupRedirect.toString(),
+    const { data, error: createError } = await admin.auth.admin.createUser({
+      email,
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: fullName },
     });
     if (createError) {
+      console.error("Supabase rejected administrator account creation:", {
+        code: createError.code,
+        message: createError.message,
+      });
       return NextResponse.json(
-        { error: createError.message.toLowerCase().includes("already") ? "An account with this email already exists." : "The account could not be created." },
-        { status: 400 },
+        {
+          error: createError.code === "email_exists" || createError.message.toLowerCase().includes("already")
+            ? "An account with this email already exists."
+            : createError.message,
+        },
+        {
+          status: typeof createError.status === "number" && createError.status >= 400 && createError.status < 500
+            ? createError.status
+            : 400,
+        },
       );
     }
     if (!data.user) {
@@ -130,6 +141,9 @@ export async function POST(request: Request) {
       if (rollbackError) console.error("Could not remove incomplete account:", rollbackError);
     }
     console.error("Could not create administrator account:", error);
-    return NextResponse.json({ error: "The account could not be created." }, { status: 503 });
+    return NextResponse.json(
+      { error: error instanceof Error ? error.message : "The account could not be created." },
+      { status: 503 },
+    );
   }
 }

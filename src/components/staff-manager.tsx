@@ -44,6 +44,8 @@ export function StaffManager() {
   const [currentUserId, setCurrentUserId] = useState("");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [newRole, setNewRole] = useState<"admin" | "checkpoint">("checkpoint");
   const [newCheckpoint, setNewCheckpoint] = useState("");
   const [loading, setLoading] = useState(true);
@@ -104,6 +106,10 @@ export function StaffManager() {
 
   async function createAccount(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (password !== confirmPassword) {
+      setError("The passwords do not match.");
+      return;
+    }
     setBusy("create");
     setError("");
     setMessage("");
@@ -114,6 +120,7 @@ export function StaffManager() {
         body: JSON.stringify({
           email: email.trim(),
           fullName: fullName.trim(),
+          password,
           role: newRole,
           checkpointId: newRole === "checkpoint" ? newCheckpoint || null : null,
         }),
@@ -122,7 +129,9 @@ export function StaffManager() {
       if (!response.ok) throw new Error(body.error || "The account could not be created.");
       setEmail("");
       setFullName("");
-      setMessage("Account created. A secure password setup link was sent to the email address.");
+      setPassword("");
+      setConfirmPassword("");
+      setMessage("Account created. Give the initial password to the account holder securely.");
       await load();
     } catch (caught) {
       setError(getErrorMessage(caught));
@@ -167,7 +176,7 @@ export function StaffManager() {
       <form onSubmit={createAccount} className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
         <div className="flex items-center gap-3">
           <div className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-[#26744d]"><UserPlus size={19} /></div>
-          <div><h2 className="font-bold">Create an account</h2><p className="text-sm text-slate-500">Creates the account now and emails a secure link to set its password. Only administrators assign roles.</p></div>
+          <div><h2 className="font-bold">Create an account</h2><p className="text-sm text-slate-500">Set an initial password for the account. Share it securely with the account holder. Only administrators assign roles.</p></div>
         </div>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <label className="text-sm font-semibold text-slate-700">Full name
@@ -175,6 +184,12 @@ export function StaffManager() {
           </label>
           <label className="text-sm font-semibold text-slate-700">Email
             <input value={email} onChange={(event) => setEmail(event.target.value)} required type="email" maxLength={254} className="mt-2 h-11 w-full rounded-lg border border-slate-200 px-3" autoComplete="email" />
+          </label>
+          <label className="text-sm font-semibold text-slate-700">Password
+            <input value={password} onChange={(event) => setPassword(event.target.value)} required type="password" minLength={8} maxLength={72} autoComplete="new-password" className="mt-2 h-11 w-full rounded-lg border border-slate-200 px-3" />
+          </label>
+          <label className="text-sm font-semibold text-slate-700">Confirm password
+            <input value={confirmPassword} onChange={(event) => setConfirmPassword(event.target.value)} required type="password" minLength={8} maxLength={72} autoComplete="new-password" className="mt-2 h-11 w-full rounded-lg border border-slate-200 px-3" />
           </label>
           <label className="text-sm font-semibold text-slate-700">Role
             <select value={newRole} onChange={(event) => setNewRole(event.target.value as "admin" | "checkpoint")} className="mt-2 h-11 w-full rounded-lg border border-slate-200 bg-white px-3">
