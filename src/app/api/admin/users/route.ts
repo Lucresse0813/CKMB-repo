@@ -93,16 +93,20 @@ export async function POST(request: Request) {
       }
     }
 
-    // Generate the invite record without emailing it, so the existing Auth trigger accepts this admin-created user.
-    const { data, error: createError } = await admin.auth.admin.generateLink({
-      type: "invite",
+    const { data, error: createError } = await admin.auth.admin.createUser({
       email,
-      options: { data: { full_name: fullName } },
+      password,
+      email_confirm: true,
+      user_metadata: { full_name: fullName },
+      // The database trigger trusts this marker only in server-controlled app metadata.
+      app_metadata: { admin_account_creation: "true" },
     });
     if (createError) {
       const message = createError.message.toLowerCase().includes("already")
         ? "An account with this email already exists."
-        : createError.message;
+        : createError.message === "Database error creating new user"
+          ? "Supabase blocked account creation. Confirm the admin-password-account-creation migration was run on this Supabase project and deploy the latest account API."
+          : createError.message;
       console.error("Supabase rejected administrator account creation:", {
         code: createError.code,
         message: createError.message,
@@ -120,12 +124,6 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Supabase did not return the created account." }, { status: 502 });
     }
     createdUserId = data.user.id;
-
-    const { error: passwordError } = await admin.auth.admin.updateUserById(data.user.id, {
-      password,
-      email_confirm: true,
-    });
-    if (passwordError) throw passwordError;
 
     const { error: profileError } = await admin.from("profiles").upsert(
       {
