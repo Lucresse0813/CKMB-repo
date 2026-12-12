@@ -6,7 +6,6 @@ import Image from "next/image";
 import { ImagePlus, FileText, LoaderCircle, Trash2, Save } from "lucide-react";
 import { createBrowserSupabase } from "@/lib/supabase/browser";
 import { CameraCapture } from "@/components/camera-capture";
-import { DocumentScanner } from "@/components/document-scanner";
 
 type InitialClient = {
   id?: string;
@@ -193,7 +192,7 @@ export function ClientForm({ initial }: { initial?: InitialClient }) {
       <section className="rounded-2xl border border-slate-200/70 bg-white p-5 lg:p-7">
         <h2 className="mb-5 text-lg font-bold">Client Photo</h2>
         <div className="flex flex-col items-start gap-5 sm:flex-row sm:items-center">
-          <div className="grid h-28 w-28 shrink-0 place-items-center overflow-hidden rounded-2xl border border-dashed border-slate-300 bg-slate-50 text-slate-400">{profilePreview ? <Image src={profilePreview} alt="Profile preview" width={112} height={112} unoptimized className="h-full w-full object-cover" /> : <ImagePlus />}</div>
+          <div className="grid h-28 w-28 shrink-0 place-items-center overflow-hidden rounded-2xl border border-dashed border-slate-300 bg-slate-50 text-slate-400">{profilePreview ? <Image src={profilePreview} alt="Profile preview" width={112} height={112} unoptimized className="h-full w-full object-contain" /> : <ImagePlus />}</div>
           <div className="flex flex-wrap items-center gap-2">
             <label className="inline-flex min-h-11 cursor-pointer items-center rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-bold hover:bg-slate-50"><ImagePlus size={17} className="mr-2" />Choose Photo<input type="file" accept="image/jpeg,image/png" className="hidden" onChange={(event) => { const file = event.target.files?.[0]; if (file) chooseProfile(file); event.currentTarget.value = ""; }} /></label>
             <CameraCapture label={profilePreview ? "Retake Photo" : "Take Photo"} facingMode="user" onCapture={chooseProfile} />
@@ -206,9 +205,9 @@ export function ClientForm({ initial }: { initial?: InitialClient }) {
         <h2 className="mb-5 text-lg font-bold">Documents</h2>
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="flex min-h-24 cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50 text-sm font-semibold text-slate-600 hover:bg-emerald-50/40"><FileText className="mb-2 text-[#26744d]" />Choose files<input type="file" multiple accept=".jpg,.jpeg,.png,.pdf" className="hidden" onChange={(event) => { addDocuments(Array.from(event.target.files || [])); event.currentTarget.value = ""; }} /></label>
-          <div className="flex min-h-24 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50"><DocumentScanner onScans={addDocuments} /></div>
+          <div className="flex min-h-24 items-center justify-center rounded-xl border border-dashed border-slate-300 bg-slate-50"><CameraCapture label="Take Photo" facingMode="environment" allowFacingModeSwitch={false} onCapture={(file) => addDocuments([file])} /></div>
         </div>
-        <p className="mt-2 text-xs text-slate-500">Detect and correct document edges, apply a scan filter, then save as a 240-DPI PDF or high-quality images.</p>
+        <p className="mt-2 text-xs text-slate-500">Take a document photo with the rear camera, or choose files from your device. Review each photo before adding it.</p>
         {documents.length > 0 && <div className="mt-4 space-y-2">{documents.map((file, index) => <div key={`${file.name}-${index}`} className="flex items-center rounded-xl border px-4 py-3 text-sm"><FileText size={17} className="mr-3 text-[#26744d]" /><span className="flex-1 truncate">{file.name}</span><button type="button" onClick={() => setDocuments((items) => items.filter((_, i) => i !== index))}><Trash2 size={16} className="text-red-500" /></button></div>)}</div>}
       </section>
       <section className="rounded-2xl border border-slate-200/70 bg-white p-5 lg:p-7">

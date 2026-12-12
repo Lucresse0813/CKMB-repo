@@ -38,6 +38,10 @@ drop policy if exists "Users can view own clients" on public.clients;
 drop policy if exists "Users can insert own clients" on public.clients;
 drop policy if exists "Users can update own clients" on public.clients;
 drop policy if exists "Users can delete own clients" on public.clients;
+drop policy if exists "Authenticated admins can view shared clients" on public.clients;
+drop policy if exists "Authenticated admins can insert shared clients" on public.clients;
+drop policy if exists "Authenticated admins can update shared clients" on public.clients;
+drop policy if exists "Authenticated admins can delete shared clients" on public.clients;
 create policy "Authenticated admins can view shared clients"
   on public.clients for select to authenticated using (auth.uid() is not null);
 create policy "Authenticated admins can insert shared clients"
@@ -52,6 +56,10 @@ drop policy if exists "Users can view own qr tokens" on public.qr_tokens;
 drop policy if exists "Users can insert own qr tokens" on public.qr_tokens;
 drop policy if exists "Users can update own qr tokens" on public.qr_tokens;
 drop policy if exists "Users can delete own qr tokens" on public.qr_tokens;
+drop policy if exists "Authenticated admins can view shared QR tokens" on public.qr_tokens;
+drop policy if exists "Authenticated admins can insert shared QR tokens" on public.qr_tokens;
+drop policy if exists "Authenticated admins can update shared QR tokens" on public.qr_tokens;
+drop policy if exists "Authenticated admins can delete shared QR tokens" on public.qr_tokens;
 create policy "Authenticated admins can view shared QR tokens"
   on public.qr_tokens for select to authenticated using (auth.uid() is not null);
 create policy "Authenticated admins can insert shared QR tokens"
@@ -65,6 +73,9 @@ create policy "Authenticated admins can delete shared QR tokens"
 drop policy if exists "Users can view own documents" on public.client_documents;
 drop policy if exists "Users can insert own documents" on public.client_documents;
 drop policy if exists "Users can delete own documents" on public.client_documents;
+drop policy if exists "Authenticated admins can view shared documents" on public.client_documents;
+drop policy if exists "Authenticated admins can insert shared documents" on public.client_documents;
+drop policy if exists "Authenticated admins can delete shared documents" on public.client_documents;
 create policy "Authenticated admins can view shared documents"
   on public.client_documents for select to authenticated using (auth.uid() is not null);
 create policy "Authenticated admins can insert shared documents"
@@ -73,6 +84,7 @@ create policy "Authenticated admins can delete shared documents"
   on public.client_documents for delete to authenticated using (auth.uid() is not null);
 
 drop policy if exists "Users can view own activity" on public.client_activity_log;
+drop policy if exists "Authenticated admins can view client activity" on public.client_activity_log;
 create policy "Authenticated admins can view client activity"
   on public.client_activity_log for select to authenticated using (auth.uid() is not null);
 
@@ -202,6 +214,10 @@ after insert or update or delete on public.clients
 for each row execute function public.record_client_activity();
 
 drop policy if exists "Users manage own client files" on storage.objects;
+drop policy if exists "Authenticated admins can read shared client files" on storage.objects;
+drop policy if exists "Authenticated admins can upload shared client files" on storage.objects;
+drop policy if exists "Authenticated admins can update shared client files" on storage.objects;
+drop policy if exists "Authenticated admins can delete shared client files" on storage.objects;
 create policy "Authenticated admins can read shared client files"
   on storage.objects for select to authenticated
   using (
