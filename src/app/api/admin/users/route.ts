@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdmin } from "@/lib/server/require-admin";
 import { createAdminSupabase } from "@/lib/supabase/admin";
+import { getPublicAppUrl } from "@/lib/public-app-url";
 
 const createUserSchema = z.object({
   email: z.string().trim().email().max(254).transform((value) => value.toLowerCase()),
@@ -93,21 +94,18 @@ export async function POST(request: Request) {
       }
     }
 
-    const { data, error: createError } = await admin.auth.admin.createUser({
-      email,
-      password,
-      email_confirm: true,
-      user_metadata: { full_name: fullName },
-      // The database trigger trusts this marker only in server-controlled app metadata.
-      app_metadata: { admin_account_creation: "true" },
+    const appUrl = getPublicAppUrl() || new URL(request.url).origin;
+    const setupRedirect = new URL("/auth/callback", appUrl);
+    setupRedirect.searchParams.set("next", "/reset-password");
+    const { data, error: createError } = await admin.auth.admin.inviteUserByEmail(email, {
+      data: { full_name: fullName },
+      redirectTo: setupRedirect.toString(),
     });
     if (createError) {
       const message = createError.message.toLowerCase().includes("already")
         ? "An account with this email already exists."
-        : createError.message === "Database error creating new user"
-          ? "Supabase blocked account creation. Confirm the admin-password-account-creation migration was run on this Supabase project and deploy the latest account API."
-          : createError.message;
-      console.error("Supabase rejected administrator account creation:", {
+        : createError.message;
+      console.error("Supabase rejected administrator account invitation:", {
         code: createError.code,
         message: createError.message,
       });
@@ -124,6 +122,12 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Supabase did not return the created account." }, { status: 502 });
     }
     createdUserId = data.user.id;
+
+    const { error: passwordError } = await admin.auth.admin.updateUserById(data.user.id, {
+      password,
+      email_confirm: true,
+    });
+    if (passwordError) throw passwordError;
 
     const { error: profileError } = await admin.from("profiles").upsert(
       {

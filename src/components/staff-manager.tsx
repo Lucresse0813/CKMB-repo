@@ -131,7 +131,7 @@ export function StaffManager() {
       setFullName("");
       setPassword("");
       setConfirmPassword("");
-      setMessage("Account created. Give the initial password to the account holder securely.");
+      setMessage("Account created and invitation email sent. Share the initial password securely with the account holder.");
       await load();
     } catch (caught) {
       setError(getErrorMessage(caught));
@@ -176,7 +176,7 @@ export function StaffManager() {
       <form onSubmit={createAccount} className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
         <div className="flex items-center gap-3">
           <div className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-50 text-[#26744d]"><UserPlus size={19} /></div>
-          <div><h2 className="font-bold">Create an account</h2><p className="text-sm text-slate-500">Set an initial password for the account. Share it securely with the account holder. Only administrators assign roles.</p></div>
+          <div><h2 className="font-bold">Create an account</h2><p className="text-sm text-slate-500">Set an initial password and send the account holder a Supabase invitation. Share the password securely. Only administrators assign roles.</p></div>
         </div>
         <div className="mt-5 grid gap-4 sm:grid-cols-2">
           <label className="text-sm font-semibold text-slate-700">Full name
